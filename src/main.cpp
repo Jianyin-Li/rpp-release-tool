@@ -151,7 +151,6 @@ int run_batch(const Cli& cli, const ConfigLoad& load) {
   ci.art = &art;
   ci.policy = &cfg.policy;
   ci.target_archs = target_archs_for(r, dist);
-  ci.codename = r.codename;
   auto issues = run_checks(ci);
 
   PreflightInput pi;
@@ -199,7 +198,10 @@ int run_batch(const Cli& cli, const ConfigLoad& load) {
   // non-interactive callers must also pass --replace.
   bool needs_replace_ack = tree.modified > 0 && !cli.replace;
 
-  auto cmds = build_commands(r, base, r.codename, r.component, art, tree, cfg.policy.allow_replace);
+  const bool ignore_wrongdistribution =
+      dist != nullptr && !distribution_mismatches(*dist, art).empty();
+  auto cmds = build_commands(r, base, r.codename, r.component, art, tree,
+                             cfg.policy.allow_replace, ignore_wrongdistribution);
   if (cli.print_cmd || cli.check_only) {
     for (const auto& c : cmds) std::cout << c.display << "\n";
   }

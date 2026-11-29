@@ -9,6 +9,7 @@
 #include <functional>
 #include <set>
 
+#include "checks.hpp"
 #include "exec.hpp"
 #include "i18n.hpp"
 #include "repo_state.hpp"
@@ -81,6 +82,24 @@ std::vector<Issue> run_preflight(const PreflightInput& in) {
                    trf("pf.component_missing", repo.component, dist->codename, names), {}, repo.conf});
     } else {
       r.push_back({Severity::Ok, "pf.component", trf("pf.component_ok", repo.component), {}, repo.conf});
+    }
+
+    const std::vector<fs::path> mismatched =
+        distribution_mismatches(*dist, art);
+    const Severity dist_sev =
+        policy_severity(pol.distribution, Severity::Warn);
+    if (mismatched.empty()) {
+      r.push_back({Severity::Ok, "pf.distribution",
+                   trf("pf.dist_ok", dist->codename), {}, repo.conf});
+    } else if (dist_sev != Severity::Ok) {
+      for (const auto& file : mismatched) {
+        const std::string value = control_distribution(file);
+        r.push_back({dist_sev, "pf.distribution",
+                     trf("pf.dist_mismatch", file.filename().string(),
+                         value.empty() ? std::string("-") : value,
+                         dist->codename),
+                     {}, file});
+      }
     }
 
     if (!dist->architectures.empty()) {
@@ -183,7 +202,8 @@ std::vector<Issue> run_preflight(const PreflightInput& in) {
 
 std::vector<Command> build_commands(const Repo& repo, const fs::path& base, const std::string& codename,
                                     const std::string& component, const Artifacts& art,
-                                    const DiffTree& diff, bool allow_replace) {
+                                    const DiffTree& diff, bool allow_replace,
+                                    bool ignore_wrongdistribution) {
   (void)repo;  // base is passed separately (it honours conf/options basedir)
   std::vector<Command> cmds;
   auto add = [&](std::vector<std::string> argv, bool destructive = false) {
@@ -196,12 +216,10 @@ std::vector<Command> build_commands(const Repo& repo, const fs::path& base, cons
 
   auto prefix = [&] {
     std::vector<std::string> v = {"reprepro", "-b", base.string()};
-    // The target codename comes from conf/distributions, but the .changes /
-    // .dsc Distribution field comes from debian/changelog (projects usually
-    // write "unstable" or a suite name). Without this reprepro aborts with
-    // "put in a distribution not listed within it!" even though the target
-    // codename is the one configured here.
-    v.push_back("--ignore=wrongdistribution");
+    // Only needed when the caller already decided to publish despite a
+    // Distribution mismatch; matching artifacts are passed to reprepro
+    // unmodified, so its own check still applies.
+    if (ignore_wrongdistribution) v.push_back("--ignore=wrongdistribution");
     if (!component.empty()) {
       v.push_back("-C");
       v.push_back(component);

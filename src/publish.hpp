@@ -22,7 +22,8 @@ std::vector<Issue> run_preflight(const PreflightInput& in);
 
 std::vector<Command> build_commands(const Repo& repo, const fs::path& base, const std::string& codename,
                                     const std::string& component, const Artifacts& art,
-                                    const DiffTree& diff, bool allow_replace);
+                                    const DiffTree& diff, bool allow_replace,
+                                    bool ignore_wrongdistribution);
 
 struct ExecResult {
   std::vector<CommandResult> results;

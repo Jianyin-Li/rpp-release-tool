@@ -89,6 +89,7 @@ struct Policy {
   std::string missing_arch = "warn";   // error | warn | ignore
   std::string buildinfo = "warn";      // error | warn | ignore
   std::string sha256 = "error";        // error | warn | ignore
+  std::string distribution = "warn";   // error | warn | ignore
   bool allow_replace = false;
 };
 

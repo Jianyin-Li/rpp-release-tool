@@ -164,6 +164,7 @@ ConfigLoad load_config(const fs::path& explicit_path) {
       c.policy.missing_arch = str(*pol, "missing_arch", c.policy.missing_arch);
       c.policy.buildinfo = str(*pol, "buildinfo", c.policy.buildinfo);
       c.policy.sha256 = str(*pol, "sha256", c.policy.sha256);
+      c.policy.distribution = str(*pol, "distribution", c.policy.distribution);
       c.policy.allow_replace = boolean(*pol, "allow_replace", c.policy.allow_replace);
     }
 
@@ -291,6 +292,7 @@ std::string config_to_string(const Config& cfg) {
   os << "missing_arch = " << quote(cfg.policy.missing_arch) << "\n";
   os << "buildinfo = " << quote(cfg.policy.buildinfo) << "\n";
   os << "sha256 = " << quote(cfg.policy.sha256) << "\n";
+  os << "distribution = " << quote(cfg.policy.distribution) << "\n";
   os << "allow_replace = " << (cfg.policy.allow_replace ? "true" : "false") << "\n";
   os << "\n[ui]\n";
   os << "detail = " << quote(cfg.ui.detail) << "\n";

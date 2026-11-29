@@ -117,6 +117,30 @@ const Distribution* find_dist(const RepoConf& conf, const std::string& codename)
   return nullptr;
 }
 
+bool distribution_accepts(const Distribution& dist, const std::string& name) {
+  if (name.empty()) return false;
+  if (name == dist.codename) return true;
+  // Debian Developer's Reference 5.5: uploads to unstable / experimental use
+  // the suite name, every other suite is addressed by its codename.
+  if ((name == "unstable" || name == "experimental") && name == dist.suite) {
+    return true;
+  }
+  return false;
+}
+
+std::string control_distribution(const fs::path& file) {
+  std::ifstream in(file);
+  if (!in) return {};
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.rfind("Distribution:", 0) == 0) {
+      return trim(line.substr(std::string("Distribution:").size()));
+    }
+  }
+  return {};
+}
+
 const Distribution* find_dist_for_repo(const RepoConf& conf, const Repo& repo) {
   if (auto* d = find_dist(conf, repo.codename)) return d;
   if (conf.distributions.size() == 1) return &conf.distributions.front();

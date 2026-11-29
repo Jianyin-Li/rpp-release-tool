@@ -134,6 +134,32 @@ out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG") || fail "ex
 echo "$out" | grep -q "includedsc" || fail "missing includedsc"
 echo "$out" | grep -q "includedeb" || fail "missing includedeb"
 echo "$out" | grep -q "reprepro -b $BASE" || fail "wrong base"
+if echo "$out" | grep -q -- "--ignore=wrongdistribution"; then
+  fail "matching Distribution must not be ignored"
+fi
+say "ok"
+
+echo "[2b] mismatched Distribution warns but keeps the publish"
+PUBDIST="$WORK/pub-dist"
+mkdir -p "$PUBDIST"
+cp "$PUB"/* "$PUBDIST"/
+cat > "$PUBDIST/ccid_1.8.4-1_amd64.changes" <<'EOF'
+Format: 1.8
+Source: ccid
+Binary: libccid
+Architecture: amd64
+Version: 1.8.4-1
+Distribution: unstable
+Maintainer: Test <test@example.com>
+Changed-By: Test <test@example.com>
+Changes:
+ ccid (1.8.4-1) unstable; urgency=medium
+ .
+   * test
+EOF
+set +e; out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$PUBDIST"); code=$?; set -e
+if [ $code -ne 0 ]; then echo "$out" | sed 's/^/    /'; fail "expected exit 0, got $code"; fi
+echo "$out" | grep -q "Distribution" || fail "missing Distribution warning"
 echo "$out" | grep -q -- "--ignore=wrongdistribution" || fail "missing wrongdistribution ignore"
 say "ok"
 

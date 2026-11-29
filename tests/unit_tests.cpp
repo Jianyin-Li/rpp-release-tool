@@ -101,8 +101,44 @@ static void test_reprepro_conf() {
   CHECK(conf.distributions[0].components.size() == 2);
   CHECK(conf.distributions[0].architectures.size() == 3);
   CHECK(conf.distributions[0].sign_with == "ABCD1234");
+  CHECK(rpp::distribution_accepts(conf.distributions[0], "trixie"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], "stable"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], "unstable"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], "bookworm"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], ""));
+
+  // Debian unstable / experimental are addressed by suite name.
+  rpp::Distribution sid;
+  sid.codename = "sid";
+  sid.suite = "unstable";
+  CHECK(rpp::distribution_accepts(sid, "sid"));
+  CHECK(rpp::distribution_accepts(sid, "unstable"));
+  CHECK(!rpp::distribution_accepts(sid, "experimental"));
   CHECK(rpp::find_dist(conf, "trixie") != nullptr);
   CHECK(rpp::find_dist(conf, "nope") == nullptr);
+
+  // Distribution matching follows the Debian Developer's Reference 5.5.
+  // Distribution only exists in .changes files (not in .dsc).
+  auto changes = dir / "ccid_1.8.4-1_amd64.changes";
+  write_file(changes,
+             "Format: 1.8\n"
+             "Source: ccid\n"
+             "Distribution: trixie\n");
+  rpp::Artifacts art;
+  art.changes.push_back(changes);
+  CHECK(rpp::control_distribution(changes) == "trixie");
+  CHECK(rpp::control_distribution(dir / "missing.changes").empty());
+  CHECK(rpp::distribution_mismatches(conf.distributions[0], art).empty());
+
+  auto bad = dir / "bad_amd64.changes";
+  write_file(bad,
+             "Format: 1.8\n"
+             "Source: ccid\n"
+             "Distribution: sid\n");
+  rpp::Artifacts other;
+  other.changes.push_back(bad);
+  CHECK(rpp::distribution_mismatches(conf.distributions[0], other).size() == 1);
+
   fs::remove_all(dir);
 }
 
@@ -112,6 +148,7 @@ static void test_policy_defaults() {
   CHECK(p.missing_arch == "warn");
   CHECK(p.buildinfo == "warn");
   CHECK(p.sha256 == "error");
+  CHECK(p.distribution == "warn");
   CHECK(!p.allow_replace);
   rpp::Config c = rpp::default_config();
   CHECK(c.policy.require_both);
@@ -392,7 +429,6 @@ static void test_checks() {
   ci.art = &art;
   ci.policy = &pol;
   ci.target_archs = {"amd64"};
-  ci.codename = "trixie";
   auto issues = rpp::run_checks(ci);
   CHECK(rpp::has_blocking(issues));  // missing md5 source file entry with wrong md5
 

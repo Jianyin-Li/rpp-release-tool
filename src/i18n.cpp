@@ -90,6 +90,7 @@ constexpr Ent kTable[] = {
     {"field.missing_arch", "缺架构时", "when an architecture is missing"},
     {"field.buildinfo", "缺 .buildinfo 时", "when .buildinfo is missing"},
     {"field.sha256", "sha256 校验失败时", "when sha256 mismatches"},
+    {"field.distribution", "Distribution 不匹配时", "when Distribution does not match"},
     {"field.allow_replace", "允许覆盖已有版本 (remove + include)", "allow replacing existing versions"},
 
     // ---- config screen ----
@@ -301,7 +302,8 @@ constexpr Ent kTable[] = {
     {"pf.space_low", "剩余空间 {} MB，待写入约 {} MB", "free space {} MB, about to write {} MB"},
     {"pf.options_missing", "没有 conf/options，按默认布局处理", "no conf/options; assuming the default layout"},
     {"pf.options_mismatch", "conf/options 的 {} = {}，与 base 不一致", "conf/options {} = {}, differs from base"},
-    {"pf.dist_mismatch", ".dsc 的 Distribution {} ≠ 目标 {}", ".dsc Distribution {} != target {}"},
+    {"pf.dist_mismatch", "{} 的 Distribution「{}」不匹配目标 {}（规范要求 codename；unstable / experimental 例外）", "{} has Distribution \"{}\" which does not match target {} (the codename is required; unstable / experimental are the only suite-name exceptions)"},
+    {"pf.dist_ok", "Distribution 匹配目标 {}", "Distribution matches target {}"},
     {"pf.warn_only", "仅警告，不阻塞", "warning only"},
 
     // ---- diff / change tree ----
