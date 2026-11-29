@@ -1,3 +1,14 @@
+rpp-release-tool (0.0.6) trixie; urgency=medium
+
+  * Check .changes Distribution against the target codename using the Debian
+    Developer's Reference 5.5 rule (unstable / experimental may use the suite
+    name). Mismatches are reported according to the new policy.distribution
+    (error / warn / ignore, default warn) and only then is reprepro invoked
+    with --ignore=wrongdistribution.
+  * Settings screen exposes the new policy entry.
+
+ -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Sat, 29 Nov 2026 15:50:00 +0000
+
 rpp-release-tool (0.0.5) trixie; urgency=medium
 
   * Read codename/component/architectures from conf/distributions on every
