@@ -429,7 +429,6 @@ static void test_checks() {
   ci.art = &art;
   ci.policy = &pol;
   ci.target_archs = {"amd64"};
-  ci.codename = "trixie";
   auto issues = rpp::run_checks(ci);
   CHECK(rpp::has_blocking(issues));  // missing md5 source file entry with wrong md5
 
