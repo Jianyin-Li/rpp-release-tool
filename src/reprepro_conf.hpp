@@ -24,8 +24,8 @@ const Distribution* find_dist(const RepoConf& conf, const std::string& codename)
 // Developer's Reference 5.5, not reprepro's own AlsoAcceptFor extension.
 bool distribution_accepts(const Distribution& dist, const std::string& name);
 
-// Reads the Distribution field of a .changes / .dsc file. Returns an empty
-// string when the field is missing. The value may list several distributions.
+// Reads the Distribution field of a .changes file. Returns an empty string
+// when the field is missing. The value may list several distributions.
 std::string control_distribution(const fs::path& file);
 const Distribution* find_dist_for_repo(const RepoConf& conf, const Repo& repo);
 fs::path effective_base(const Repo& repo, const RepoConf& conf);

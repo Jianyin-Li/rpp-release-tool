@@ -15,9 +15,9 @@ struct CheckInput {
 
 std::vector<Issue> run_checks(const CheckInput& in);
 
-// Artifacts whose Distribution field does not match `dist` (Codename, or the
+// .changes files whose Distribution does not match `dist` (Codename, or the
 // unstable / experimental suite name). Empty when everything matches or there
-// is nothing to check (binary-only upload).
+// is no .changes (binary-only upload).
 std::vector<fs::path> distribution_mismatches(const Distribution& dist,
                                               const Artifacts& art);
 

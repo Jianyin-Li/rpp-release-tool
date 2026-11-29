@@ -74,7 +74,8 @@ std::vector<fs::path> distribution_mismatches(const Distribution& dist,
     }
     out.push_back(file);
   };
-  for (const auto& d : art.dscs) check(d.path, d.field("Distribution"));
+  // Distribution is a .changes field (Debian Policy 5.6.14); .dsc files do
+  // not carry one.
   for (const auto& p : art.changes) check(p, control_distribution(p));
   return out;
 }

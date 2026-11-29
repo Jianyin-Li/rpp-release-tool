@@ -118,6 +118,29 @@ static void test_reprepro_conf() {
   CHECK(rpp::find_dist(conf, "nope") == nullptr);
 
   // Distribution matching follows the Debian Developer's Reference 5.5.
+  // Distribution only exists in .changes files (not in .dsc).
+  auto changes = dir / "ccid_1.8.4-1_amd64.changes";
+  write_file(changes,
+             "Format: 1.8\n"
+             "Source: ccid\n"
+             "Distribution: trixie\n");
+  rpp::Artifacts art;
+  art.changes.push_back(changes);
+  CHECK(rpp::control_distribution(changes) == "trixie");
+  CHECK(rpp::control_distribution(dir / "missing.changes").empty());
+  CHECK(rpp::distribution_mismatches(conf.distributions[0], art).empty());
+
+  auto bad = dir / "bad_amd64.changes";
+  write_file(bad,
+             "Format: 1.8\n"
+             "Source: ccid\n"
+             "Distribution: sid\n");
+  rpp::Artifacts other;
+  other.changes.push_back(bad);
+  CHECK(rpp::distribution_mismatches(conf.distributions[0], other).size() == 1);
+  CHECK(rpp::find_dist(conf, "nope") == nullptr);
+
+  // Distribution matching follows the Debian Developer's Reference 5.5.
   auto dsc = dir / "ccid_1.0-1.dsc";
   write_file(dsc,
              "Format: 3.0 (quilt)\n"
