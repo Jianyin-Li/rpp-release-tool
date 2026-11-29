@@ -134,6 +134,7 @@ out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG") || fail "ex
 echo "$out" | grep -q "includedsc" || fail "missing includedsc"
 echo "$out" | grep -q "includedeb" || fail "missing includedeb"
 echo "$out" | grep -q "reprepro -b $BASE" || fail "wrong base"
+echo "$out" | grep -q -- "--ignore=wrongdistribution" || fail "missing wrongdistribution ignore"
 say "ok"
 
 echo "[3] .dsc without Priority only warns"

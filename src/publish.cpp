@@ -196,6 +196,12 @@ std::vector<Command> build_commands(const Repo& repo, const fs::path& base, cons
 
   auto prefix = [&] {
     std::vector<std::string> v = {"reprepro", "-b", base.string()};
+    // The target codename comes from conf/distributions, but the .changes /
+    // .dsc Distribution field comes from debian/changelog (projects usually
+    // write "unstable" or a suite name). Without this reprepro aborts with
+    // "put in a distribution not listed within it!" even though the target
+    // codename is the one configured here.
+    v.push_back("--ignore=wrongdistribution");
     if (!component.empty()) {
       v.push_back("-C");
       v.push_back(component);
