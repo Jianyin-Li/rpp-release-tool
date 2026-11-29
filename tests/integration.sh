@@ -140,10 +140,10 @@ fi
 say "ok"
 
 echo "[2b] mismatched Distribution warns but keeps the publish"
-PUB3="$WORK/pub3"
-mkdir -p "$PUB3"
-cp "$PUB"/* "$PUB3"/
-cat > "$PUB3/ccid_1.8.4-1_amd64.changes" <<'EOF'
+PUBDIST="$WORK/pub-dist"
+mkdir -p "$PUBDIST"
+cp "$PUB"/* "$PUBDIST"/
+cat > "$PUBDIST/ccid_1.8.4-1_amd64.changes" <<'EOF'
 Format: 1.8
 Source: ccid
 Binary: libccid
@@ -157,7 +157,7 @@ Changes:
  .
    * test
 EOF
-set +e; out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$PUB3"); code=$?; set -e
+set +e; out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$PUBDIST"); code=$?; set -e
 if [ $code -ne 0 ]; then echo "$out" | sed 's/^/    /'; fail "expected exit 0, got $code"; fi
 echo "$out" | grep -q "Distribution" || fail "missing Distribution warning"
 echo "$out" | grep -q -- "--ignore=wrongdistribution" || fail "missing wrongdistribution ignore"
