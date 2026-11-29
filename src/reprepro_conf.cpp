@@ -81,6 +81,13 @@ RepoConf parse_repo_conf(const fs::path& distributions_path) {
     };
     d.codename = get("Codename");
     d.suite = get("Suite");
+    {
+      std::string raw = get("AlsoAcceptFor");
+      for (char& ch : raw) {
+        if (ch == ',') ch = ' ';
+      }
+      d.also_accept = split_ws(raw);
+    }
     d.origin = get("Origin");
     d.label = get("Label");
     d.sign_with = get("SignWith");
@@ -115,6 +122,26 @@ const Distribution* find_dist(const RepoConf& conf, const std::string& codename)
     if (d.codename == codename) return &d;
   }
   return nullptr;
+}
+
+bool distribution_accepts(const Distribution& dist, const std::string& name) {
+  if (name.empty()) return false;
+  if (name == dist.codename || name == dist.suite) return true;
+  return std::find(dist.also_accept.begin(), dist.also_accept.end(), name) !=
+         dist.also_accept.end();
+}
+
+std::string control_distribution(const fs::path& file) {
+  std::ifstream in(file);
+  if (!in) return {};
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.rfind("Distribution:", 0) == 0) {
+      return trim(line.substr(std::string("Distribution:").size()));
+    }
+  }
+  return {};
 }
 
 const Distribution* find_dist_for_repo(const RepoConf& conf, const Repo& repo) {

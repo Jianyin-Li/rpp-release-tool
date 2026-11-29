@@ -87,6 +87,7 @@ static void test_reprepro_conf() {
   write_file(p,
              "Codename: trixie\n"
              "Suite: stable\n"
+             "AlsoAcceptFor: unstable testing\n"
              "Components: main contrib\n"
              "Architectures: amd64 arm64 source\n"
              "SignWith: ABCD1234\n"
@@ -101,8 +102,38 @@ static void test_reprepro_conf() {
   CHECK(conf.distributions[0].components.size() == 2);
   CHECK(conf.distributions[0].architectures.size() == 3);
   CHECK(conf.distributions[0].sign_with == "ABCD1234");
+  CHECK(conf.distributions[0].also_accept.size() == 2);
+  CHECK(rpp::distribution_accepts(conf.distributions[0], "trixie"));
+  CHECK(rpp::distribution_accepts(conf.distributions[0], "stable"));
+  CHECK(rpp::distribution_accepts(conf.distributions[0], "unstable"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], "bookworm"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], ""));
   CHECK(rpp::find_dist(conf, "trixie") != nullptr);
   CHECK(rpp::find_dist(conf, "nope") == nullptr);
+
+  // Distribution matching follows reprepro: Suite, Codename, AlsoAcceptFor.
+  auto dsc = dir / "ccid_1.0-1.dsc";
+  write_file(dsc,
+             "Format: 3.0 (quilt)\n"
+             "Source: ccid\n"
+             "Version: 1.0-1\n"
+             "Distribution: unstable\n");
+  rpp::Artifacts art;
+  art.dscs.push_back(rpp::parse_dsc(dsc));
+  CHECK(rpp::control_distribution(dsc) == "unstable");
+  CHECK(rpp::control_distribution(dir / "missing.dsc").empty());
+  CHECK(rpp::distribution_mismatches(conf.distributions[0], art).empty());
+
+  rpp::Artifacts other;
+  auto bad = dir / "bad.dsc";
+  write_file(bad,
+             "Format: 3.0 (quilt)\n"
+             "Source: ccid\n"
+             "Version: 1.0-1\n"
+             "Distribution: sid\n");
+  other.dscs.push_back(rpp::parse_dsc(bad));
+  auto missing = rpp::distribution_mismatches(conf.distributions[0], other);
+  CHECK(missing.size() == 1);
   fs::remove_all(dir);
 }
 

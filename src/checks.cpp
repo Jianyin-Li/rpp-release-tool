@@ -2,20 +2,15 @@
 
 #include <algorithm>
 #include <set>
+#include <sstream>
 
 #include "exec.hpp"
 #include "i18n.hpp"
+#include "reprepro_conf.hpp"
 #include "scan.hpp"
 
 namespace rpp {
 namespace {
-
-Severity policy_sev(const std::string& v, Severity fallback) {
-  if (v == "error") return Severity::Block;
-  if (v == "warn") return Severity::Warn;
-  if (v == "ignore") return Severity::Ok;
-  return fallback;
-}
 
 bool is_binary_arch(const std::string& a) { return !a.empty() && a != "source"; }
 
@@ -68,6 +63,22 @@ bool has_blocking(const std::vector<Issue>& issues) {
   return count_issues(issues, Severity::Block) > 0;
 }
 
+std::vector<fs::path> distribution_mismatches(const Distribution& dist,
+                                              const Artifacts& art) {
+  std::vector<fs::path> out;
+  auto check = [&](const fs::path& file, const std::string& value) {
+    std::istringstream is(value);
+    std::string one;
+    while (is >> one) {
+      if (distribution_accepts(dist, one)) return;
+    }
+    out.push_back(file);
+  };
+  for (const auto& d : art.dscs) check(d.path, d.field("Distribution"));
+  for (const auto& p : art.changes) check(p, control_distribution(p));
+  return out;
+}
+
 std::vector<Issue> run_checks(const CheckInput& in) {
   std::vector<Issue> r;
   const Artifacts& a = *in.art;
@@ -115,12 +126,6 @@ std::vector<Issue> run_checks(const CheckInput& in) {
     if (!d.has_files_block) {
       r.push_back({Severity::Block, "dsc.no_files", tr("check.dsc.no_files"), {}, d.path});
     }
-    if (!in.codename.empty() && d.has("Distribution") && !d.field("Distribution").empty() &&
-        d.field("Distribution") != in.codename) {
-      r.push_back({Severity::Warn, "dsc.distribution",
-                   trf("pf.dist_mismatch", d.field("Distribution"), in.codename), {}, d.path});
-    }
-
     for (const auto& f : d.files) {
       listed_files.insert(f.name);
       fs::path fp = d.path.parent_path() / f.name;
@@ -145,7 +150,7 @@ std::vector<Issue> run_checks(const CheckInput& in) {
       if (!f.sha256.empty()) {
         auto got = sha256_file(fp);
         if (got != f.sha256) {
-          auto sev = policy_sev(pol.sha256, Severity::Block);
+          auto sev = policy_severity(pol.sha256, Severity::Block);
           if (sev != Severity::Ok) {
             r.push_back({sev, "file.sha256", trf("check.file.sha256", f.name), {}, fp});
           }
@@ -237,7 +242,7 @@ std::vector<Issue> run_checks(const CheckInput& in) {
       r.push_back({Severity::Ok, "deb", d.package + " " + d.version + " (" + d.arch + ")", {}, d.path});
     }
 
-    auto bi_sev = policy_sev(pol.buildinfo, Severity::Warn);
+    auto bi_sev = policy_severity(pol.buildinfo, Severity::Warn);
     if (bi_sev != Severity::Ok && !buildinfo_archs.count(d.arch)) {
       r.push_back({bi_sev, "buildinfo.missing", trf("check.buildinfo.missing", d.path.filename().string()),
                    {}, d.path});
@@ -259,7 +264,7 @@ std::vector<Issue> run_checks(const CheckInput& in) {
   // binaries is available on every architecture, so "all" alone satisfies
   // every target binary architecture.
   if (!targets.empty() && !a.debs.empty() && !a.dscs.empty()) {
-    auto miss_sev = policy_sev(pol.missing_arch, Severity::Block);
+    auto miss_sev = policy_severity(pol.missing_arch, Severity::Block);
     bool only_all = have_archs.size() == 1 && have_archs.count("all") != 0;
     for (const auto& t : targets) {
       if (!have_archs.count(t) && !only_all) {

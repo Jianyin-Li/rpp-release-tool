@@ -134,6 +134,19 @@ out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG") || fail "ex
 echo "$out" | grep -q "includedsc" || fail "missing includedsc"
 echo "$out" | grep -q "includedeb" || fail "missing includedeb"
 echo "$out" | grep -q "reprepro -b $BASE" || fail "wrong base"
+if echo "$out" | grep -q -- "--ignore=wrongdistribution"; then
+  fail "matching Distribution must not be ignored"
+fi
+say "ok"
+
+echo "[2b] mismatched Distribution warns but keeps the publish"
+PUB3="$WORK/pub3"
+mkdir -p "$PUB3"
+cp "$PUB"/* "$PUB3"/
+sed -i 's/^Distribution: trixie$/Distribution: unstable/' "$PUB3"/*.dsc
+set +e; out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$PUB3"); code=$?; set -e
+if [ $code -ne 0 ]; then echo "$out" | sed 's/^/    /'; fail "expected exit 0, got $code"; fi
+echo "$out" | grep -q "Distribution" || fail "missing Distribution warning"
 echo "$out" | grep -q -- "--ignore=wrongdistribution" || fail "missing wrongdistribution ignore"
 say "ok"
 

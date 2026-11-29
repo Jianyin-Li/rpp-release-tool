@@ -334,7 +334,6 @@ void evaluate_art(App& a) {
   ci.art = &a.art;
   ci.policy = &a.cfg.policy;
   ci.target_archs = selection_archs(a);
-  ci.codename = a.codename;
   a.issues = run_checks(ci);
 
   PreflightInput pi;
@@ -397,7 +396,11 @@ void evaluate_art(App& a) {
   a.replace_needed = a.diff.modified > 0;
   if (a.replace_needed && !a.cfg.policy.allow_replace) a.blocked = true;
 
-  a.cmds = build_commands(r, base, a.codename, a.component, a.art, a.diff, a.cfg.policy.allow_replace);
+  const Distribution* dist = find_dist(a.conf, a.codename);
+  const bool ignore_wrongdistribution =
+      dist != nullptr && !distribution_mismatches(*dist, a.art).empty();
+  a.cmds = build_commands(r, base, a.codename, a.component, a.art, a.diff,
+                          a.cfg.policy.allow_replace, ignore_wrongdistribution);
 }
 
 void rescan(App& a) {
@@ -1014,6 +1017,9 @@ void build_fields(App& a) {
                                     a.cfg.policy.buildinfo));
     a.fields.push_back(choice_field("sha256", "field.sha256", {"error", "warn", "ignore"},
                                     a.cfg.policy.sha256));
+    a.fields.push_back(choice_field("distribution", "field.distribution",
+                                    {"error", "warn", "ignore"},
+                                    a.cfg.policy.distribution));
     a.fields.push_back(bool_field("allow_replace", "field.allow_replace", a.cfg.policy.allow_replace));
   } else {
     a.fields.push_back(choice_field("detail", "field.detail", {"summary", "normal", "full"}, a.cfg.ui.detail));
@@ -1074,6 +1080,7 @@ void apply_fields(App& a) {
   if (has("missing_arch")) a.cfg.policy.missing_arch = field_value(a, "missing_arch");
   if (has("buildinfo")) a.cfg.policy.buildinfo = field_value(a, "buildinfo");
   if (has("sha256")) a.cfg.policy.sha256 = field_value(a, "sha256");
+  if (has("distribution")) a.cfg.policy.distribution = field_value(a, "distribution");
   if (has("allow_replace")) a.cfg.policy.allow_replace = parse_bool(field_value(a, "allow_replace"));
   if (has("show_unchanged")) a.cfg.ui.show_unchanged = parse_bool(field_value(a, "show_unchanged"));
 }

@@ -77,6 +77,7 @@ struct Repo {
 struct Distribution {
   std::string codename;
   std::string suite;
+  std::vector<std::string> also_accept;  // AlsoAcceptFor
   std::vector<std::string> components;
   std::vector<std::string> architectures;
   std::string sign_with;
@@ -89,6 +90,7 @@ struct Policy {
   std::string missing_arch = "warn";   // error | warn | ignore
   std::string buildinfo = "warn";      // error | warn | ignore
   std::string sha256 = "error";        // error | warn | ignore
+  std::string distribution = "warn";   // error | warn | ignore
   bool allow_replace = false;
 };
 
