@@ -1,6 +1,6 @@
 # rpp-release-tool
 
-版本：**0.0.5**
+版本：**0.0.6**
 
 reprepro 的**发布前置闸门**：扫描产物目录 → 校验 `.deb` / `.dsc` → 预检目标仓库 → 预览变更树 → 确认 → 真正执行 reprepro → 发布后核对。
 
@@ -22,6 +22,7 @@ TUI 基于 FTXUI，配置用 TOML（默认 `~/.config/rpp-release-tool/config.to
 | `.deb` 覆盖的架构 = 目标架构集合（`all` 单独处理） | 按 policy |
 | `.orig.tar.*` 的 `.asc` 签名 | 可选，不强制 |
 | 每个 `.deb` 有同架构 `.buildinfo` | 按 policy（默认仅提示） |
+| `.changes` 的 `Distribution` 与目标 Codename 一致（`unstable` / `experimental` 允许用 suite 名） | 按 policy（默认警告，可继续） |
 | 目录里没被 `.dsc` 引用的真实源码文件（`.orig.tar*`/`.debian.tar*`/原生源码 tar） | 警告（二进制运行包 tar.gz 不算） |
 
 预检还会检查（就是"发布前就知道会不会炸"）：
@@ -67,11 +68,11 @@ bash scripts/make-repo-tar.sh build-out dist
 
 输出：
 
-- `rpp-release-tool_0.0.5_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
-- `rpp-release-tool-0.0.5-linux-<arch>`：原始二进制（dh_strip 已 strip）。
-- `rpp-release-tool-0.0.5-repo.tar`：**不压缩**，包含：
+- `rpp-release-tool_0.0.6_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
+- `rpp-release-tool-0.0.6-linux-<arch>`：原始二进制（dh_strip 已 strip）。
+- `rpp-release-tool-0.0.6-repo.tar`：**不压缩**，包含：
   - 全部架构的 `.deb`
-  - `rpp-release-tool_0.0.5.dsc` + 源码 `rpp-release-tool_0.0.5.tar.xz`
+  - `rpp-release-tool_0.0.6.dsc` + 源码 `rpp-release-tool_0.0.6.tar.xz`
   - 每个架构的 `.buildinfo`
   
   解包后直接指向该目录，本工具会看到完整源码 + 两个二进制 + buildinfo，不再有 “only .deb / missing .buildinfo” 警告。
@@ -84,7 +85,7 @@ CI（`.github/workflows/ci.yml`）用 matrix 在 Debian trixie 里构建两种�
 | amd64 | `linux/amd64` |
 | arm64 | `linux/arm64`（QEMU） |
 
-每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成一个 `rpp-release-tool-0.0.5-repo.tar` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、一个 repo tar、校验和文件。
+每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成一个 `rpp-release-tool-0.0.6-repo.tar` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、一个 repo tar、校验和文件。
 
 ---
 
@@ -106,6 +107,7 @@ require_both   = true                # 缺 deb/dsc 时弹窗确认
 missing_arch   = "warn"              # error | warn | ignore（warn = 发布前弹窗确认）
 buildinfo      = "warn"
 sha256         = "error"
+distribution   = "warn"              # .changes Distribution 与目标不一致时
 allow_replace  = false               # 允许同版本覆盖（remove + include）
 
 [ui]
@@ -130,6 +132,7 @@ base = "/srv/reprepro"
 - `missing_arch = "warn"`（默认）：目标架构不齐时确认页弹出提醒，需要确认；设为 `"error"` 才直接阻塞。
 - `buildinfo = "warn"`（默认）：缺同架构 `.buildinfo` 只在报告里提示，不阻塞、不弹窗。
 - `"ignore"` 完全忽略；`"error"` 直接阻塞。
+- `distribution = "warn"`（默认）：`.changes` 的 `Distribution` 与目标 Codename 不一致时提示，仍可继续发布（继续时给 reprepro 加 `--ignore=wrongdistribution`）；`"error"` 直接阻塞，`"ignore"` 不提示。
 - `sha256 = "error"` 保持阻塞，因为校验和不匹配是真实的包损坏/污染。
 - `allow_replace = false` 保持阻塞/需显式开启，因为覆盖是破坏性操作。
 
