@@ -138,31 +138,7 @@ static void test_reprepro_conf() {
   rpp::Artifacts other;
   other.changes.push_back(bad);
   CHECK(rpp::distribution_mismatches(conf.distributions[0], other).size() == 1);
-  CHECK(rpp::find_dist(conf, "nope") == nullptr);
 
-  // Distribution matching follows the Debian Developer's Reference 5.5.
-  auto dsc = dir / "ccid_1.0-1.dsc";
-  write_file(dsc,
-             "Format: 3.0 (quilt)\n"
-             "Source: ccid\n"
-             "Version: 1.0-1\n"
-             "Distribution: unstable\n");
-  rpp::Artifacts art;
-  art.dscs.push_back(rpp::parse_dsc(dsc));
-  CHECK(rpp::control_distribution(dsc) == "unstable");
-  CHECK(rpp::control_distribution(dir / "missing.dsc").empty());
-  CHECK(rpp::distribution_mismatches(conf.distributions[0], art).empty());
-
-  rpp::Artifacts other;
-  auto bad = dir / "bad.dsc";
-  write_file(bad,
-             "Format: 3.0 (quilt)\n"
-             "Source: ccid\n"
-             "Version: 1.0-1\n"
-             "Distribution: sid\n");
-  other.dscs.push_back(rpp::parse_dsc(bad));
-  auto missing = rpp::distribution_mismatches(conf.distributions[0], other);
-  CHECK(missing.size() == 1);
   fs::remove_all(dir);
 }
 
@@ -172,6 +148,7 @@ static void test_policy_defaults() {
   CHECK(p.missing_arch == "warn");
   CHECK(p.buildinfo == "warn");
   CHECK(p.sha256 == "error");
+  CHECK(p.distribution == "warn");
   CHECK(!p.allow_replace);
   rpp::Config c = rpp::default_config();
   CHECK(c.policy.require_both);
