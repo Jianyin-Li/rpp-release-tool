@@ -87,7 +87,6 @@ static void test_reprepro_conf() {
   write_file(p,
              "Codename: trixie\n"
              "Suite: stable\n"
-             "AlsoAcceptFor: unstable testing\n"
              "Components: main contrib\n"
              "Architectures: amd64 arm64 source\n"
              "SignWith: ABCD1234\n"
@@ -102,16 +101,23 @@ static void test_reprepro_conf() {
   CHECK(conf.distributions[0].components.size() == 2);
   CHECK(conf.distributions[0].architectures.size() == 3);
   CHECK(conf.distributions[0].sign_with == "ABCD1234");
-  CHECK(conf.distributions[0].also_accept.size() == 2);
   CHECK(rpp::distribution_accepts(conf.distributions[0], "trixie"));
-  CHECK(rpp::distribution_accepts(conf.distributions[0], "stable"));
-  CHECK(rpp::distribution_accepts(conf.distributions[0], "unstable"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], "stable"));
+  CHECK(!rpp::distribution_accepts(conf.distributions[0], "unstable"));
   CHECK(!rpp::distribution_accepts(conf.distributions[0], "bookworm"));
   CHECK(!rpp::distribution_accepts(conf.distributions[0], ""));
+
+  // Debian unstable / experimental are addressed by suite name.
+  rpp::Distribution sid;
+  sid.codename = "sid";
+  sid.suite = "unstable";
+  CHECK(rpp::distribution_accepts(sid, "sid"));
+  CHECK(rpp::distribution_accepts(sid, "unstable"));
+  CHECK(!rpp::distribution_accepts(sid, "experimental"));
   CHECK(rpp::find_dist(conf, "trixie") != nullptr);
   CHECK(rpp::find_dist(conf, "nope") == nullptr);
 
-  // Distribution matching follows reprepro: Suite, Codename, AlsoAcceptFor.
+  // Distribution matching follows the Debian Developer's Reference 5.5.
   auto dsc = dir / "ccid_1.0-1.dsc";
   write_file(dsc,
              "Format: 3.0 (quilt)\n"

@@ -77,7 +77,6 @@ struct Repo {
 struct Distribution {
   std::string codename;
   std::string suite;
-  std::vector<std::string> also_accept;  // AlsoAcceptFor
   std::vector<std::string> components;
   std::vector<std::string> architectures;
   std::string sign_with;

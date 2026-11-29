@@ -81,13 +81,6 @@ RepoConf parse_repo_conf(const fs::path& distributions_path) {
     };
     d.codename = get("Codename");
     d.suite = get("Suite");
-    {
-      std::string raw = get("AlsoAcceptFor");
-      for (char& ch : raw) {
-        if (ch == ',') ch = ' ';
-      }
-      d.also_accept = split_ws(raw);
-    }
     d.origin = get("Origin");
     d.label = get("Label");
     d.sign_with = get("SignWith");
@@ -126,9 +119,13 @@ const Distribution* find_dist(const RepoConf& conf, const std::string& codename)
 
 bool distribution_accepts(const Distribution& dist, const std::string& name) {
   if (name.empty()) return false;
-  if (name == dist.codename || name == dist.suite) return true;
-  return std::find(dist.also_accept.begin(), dist.also_accept.end(), name) !=
-         dist.also_accept.end();
+  if (name == dist.codename) return true;
+  // Debian Developer's Reference 5.5: uploads to unstable / experimental use
+  // the suite name, every other suite is addressed by its codename.
+  if ((name == "unstable" || name == "experimental") && name == dist.suite) {
+    return true;
+  }
+  return false;
 }
 
 std::string control_distribution(const fs::path& file) {

@@ -302,7 +302,7 @@ constexpr Ent kTable[] = {
     {"pf.space_low", "剩余空间 {} MB，待写入约 {} MB", "free space {} MB, about to write {} MB"},
     {"pf.options_missing", "没有 conf/options，按默认布局处理", "no conf/options; assuming the default layout"},
     {"pf.options_mismatch", "conf/options 的 {} = {}，与 base 不一致", "conf/options {} = {}, differs from base"},
-    {"pf.dist_mismatch", "{} 的 Distribution「{}」不匹配目标 {}（Suite / Codename / AlsoAcceptFor）", "{} has Distribution \"{}\" which does not match target {} (Suite / Codename / AlsoAcceptFor)"},
+    {"pf.dist_mismatch", "{} 的 Distribution「{}」不匹配目标 {}（规范要求 codename；unstable / experimental 例外）", "{} has Distribution \"{}\" which does not match target {} (the codename is required; unstable / experimental are the only suite-name exceptions)"},
     {"pf.dist_ok", "Distribution 匹配目标 {}", "Distribution matches target {}"},
     {"pf.warn_only", "仅警告，不阻塞", "warning only"},
 
