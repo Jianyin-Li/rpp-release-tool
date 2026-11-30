@@ -1,5 +1,6 @@
 #include "config.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -157,6 +158,7 @@ ConfigLoad load_config(const fs::path& explicit_path) {
 
     if (const toml::table* paths = t["paths"].as_table()) {
       if (auto a = (*paths)["artifacts"].value<std::string>()) c.artifacts = expand_user(*a);
+      if (auto d = (*paths)["scan_depth"].value<int64_t>()) c.scan_depth = std::max(0, static_cast<int>(*d));
     }
 
     if (const toml::table* pol = t["policy"].as_table()) {
@@ -287,6 +289,7 @@ std::string config_to_string(const Config& cfg) {
   if (!cfg.default_repo.empty()) os << "default_repo = " << quote(cfg.default_repo) << "\n";
   os << "\n[paths]\n";
   os << "artifacts = " << quote(cfg.artifacts.string()) << "\n";
+  os << "scan_depth = " << cfg.scan_depth << "\n";
   os << "\n[policy]\n";
   os << "require_both = " << (cfg.policy.require_both ? "true" : "false") << "\n";
   os << "missing_arch = " << quote(cfg.policy.missing_arch) << "\n";

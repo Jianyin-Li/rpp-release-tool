@@ -166,7 +166,8 @@ std::vector<Issue> run_checks(const CheckInput& in) {
   if (!a.dscs.empty()) {
     const DscInfo& source_dsc = a.dscs.front();
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(a.dir, fs::directory_options::skip_permission_denied, ec)) {
+    for (auto& e : fs::directory_iterator(source_dsc.path.parent_path(),
+                                          fs::directory_options::skip_permission_denied, ec)) {
       if (!e.is_regular_file(ec)) continue;
       auto name = e.path().filename().string();
       auto ext = e.path().extension().string();

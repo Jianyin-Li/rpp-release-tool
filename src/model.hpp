@@ -105,6 +105,9 @@ struct Config {
   std::string default_repo;
   std::vector<Repo> repos;
   fs::path artifacts;
+  // How many directory levels below `artifacts` are scanned.  0 means no
+  // limit; 1 is the artifacts directory itself.
+  int scan_depth = 3;
   Policy policy;
   UiConfig ui;
 };

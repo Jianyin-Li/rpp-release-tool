@@ -7,7 +7,9 @@
 
 namespace rpp {
 
-Artifacts scan_dir(const fs::path& dir);
+// Scan `dir` for .deb/.dsc/.changes/.buildinfo files.  `max_depth` limits how
+// deep subdirectories are searched (1 = only `dir`, 0 = unlimited).
+Artifacts scan_dir(const fs::path& dir, int max_depth = 3);
 DscInfo parse_dsc(const fs::path& path);
 DebInfo read_deb(const fs::path& path);
 

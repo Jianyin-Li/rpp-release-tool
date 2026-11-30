@@ -1,3 +1,17 @@
+rpp-release-tool (0.0.9) trixie; urgency=medium
+
+  * Scan artifact directories recursively (paths.scan_depth, default 3, 0 =
+    unlimited) so release bundles may keep one directory per extension and a
+    separate source directory.
+  * When a .changes is present, stage every file from the directories that
+    contain the upload's artifacts and flatten the snapshot; refuse to stage
+    two different files with the same name.
+  * Check orphan source files next to the .dsc instead of only in the top
+    level.
+  * Add --depth and a settings field for the scan depth.
+
+ -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Mon, 30 Nov 2026 20:30:00 +0000
+
 rpp-release-tool (0.0.8) trixie; urgency=medium
 
   * Ship rpp-release-tool_<version>_all.tar.gz next to the uncompressed repo

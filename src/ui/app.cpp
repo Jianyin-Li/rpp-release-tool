@@ -405,11 +405,11 @@ void evaluate_art(App& a) {
 
 void rescan(App& a) {
   if (!a.stage_dir.empty()) {
-    a.art = scan_dir(a.stage_dir);
+    a.art = scan_dir(a.stage_dir, a.cfg.scan_depth);
     evaluate_art(a);
     return;
   }
-  a.art = scan_dir(a.source_dir.empty() ? a.cfg.artifacts : a.source_dir);
+  a.art = scan_dir(a.source_dir.empty() ? a.cfg.artifacts : a.source_dir, a.cfg.scan_depth);
   evaluate_art(a);
 }
 
@@ -529,7 +529,7 @@ void reload_sources(App& a) {
   RepoState st = load_repo_state(effective_base(repo, a.conf), a.codename, a.component,
                                 selection_archs(a));
 
-  a.source_art = scan_dir(a.source_dir);
+  a.source_art = scan_dir(a.source_dir, a.cfg.scan_depth);
   a.package_sets = group_artifacts(a.source_art);
   a.set_selected.assign(a.package_sets.size(), false);
   a.set_status.resize(a.package_sets.size(), SetStatus::Same);
@@ -1028,6 +1028,8 @@ void build_fields(App& a) {
     repo_fields();
   } else if (a.tab == 1) {
     a.fields.push_back(text_field("artifacts", "field.artifacts", a.cfg.artifacts.string()));
+    a.fields.push_back(int_field("scan_depth", "field.scan_depth",
+                                 std::to_string(a.cfg.scan_depth)));
   } else if (a.tab == 2) {
     a.fields.push_back(bool_field("require_both", "field.require_both", a.cfg.policy.require_both));
     a.fields.push_back(choice_field("missing_arch", "field.missing_arch", {"error", "warn", "ignore"},
@@ -1072,6 +1074,13 @@ void apply_fields(App& a) {
   if (r.name.empty() && !r.base.empty()) r.name = r.base.filename().string();
   if (has("conf")) r.conf = expand_user(field_value(a, "conf"));
   if (has("incoming")) r.incoming = expand_user(field_value(a, "incoming"));
+  if (has("scan_depth")) {
+    try {
+      a.cfg.scan_depth = std::max(0, std::stoi(field_value(a, "scan_depth")));
+    } catch (...) {
+      a.cfg.scan_depth = 3;
+    }
+  }
   if (has("artifacts")) {
     fs::path next = expand_user(field_value(a, "artifacts"));
     if (next != a.cfg.artifacts) {

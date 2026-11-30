@@ -559,6 +559,39 @@ static void test_package_sets() {
   CHECK(everything.debs.size() == 3);
 }
 
+static void test_nested_scan() {
+  fs::path dir = make_tmp();
+  fs::create_directories(dir / "extensions" / "forum");
+  fs::create_directories(dir / "source");
+  write_file(dir / "source" / "foo_1.0-1.dsc", "Source: foo\nVersion: 1.0-1\n");
+  write_file(dir / "source" / "foo_1.0-1_source.changes", "Format: 1.8\n");
+  write_file(dir / "extensions" / "forum" / "foo_1.0-1_amd64.deb", "not really a deb");
+  write_file(dir / "extensions" / "forum" / "foo_1.0-1_arm64.deb", "not really a deb");
+
+  // Depth 3 reaches source/ and extensions/<id>/.
+  auto deep = rpp::scan_dir(dir, 3);
+  CHECK(deep.dscs.size() == 1);
+  CHECK(deep.debs.size() == 2);
+  CHECK(deep.changes.size() == 1);
+
+  // Depth 1 only looks at the top level.
+  auto flat = rpp::scan_dir(dir, 1);
+  CHECK(flat.dscs.empty());
+  CHECK(flat.debs.empty());
+
+  // With a .changes the snapshot is flattened: .dsc, .changes and every .deb
+  // end up next to each other so `reprepro include` can resolve them.
+  auto st = rpp::stage_artifacts(deep, dir / "stage");
+  CHECK(st.ok);
+  CHECK(fs::exists(st.dir / "foo_1.0-1.dsc"));
+  CHECK(fs::exists(st.dir / "foo_1.0-1_source.changes"));
+  CHECK(fs::exists(st.dir / "foo_1.0-1_amd64.deb"));
+  CHECK(fs::exists(st.dir / "foo_1.0-1_arm64.deb"));
+  rpp::cleanup_stage(st.dir);
+
+  fs::remove_all(dir);
+}
+
 static void test_stage_snapshot() {
   fs::path dir = make_tmp();
   write_file(dir / "foo_1.0-1.dsc", "Source: foo\nVersion: 1.0-1\n");
@@ -642,6 +675,7 @@ int main() {
   test_checks();
   test_state_roundtrip();
   test_package_sets();
+  test_nested_scan();
   test_stage_snapshot();
   test_version_compare();
   test_i18n();

@@ -147,21 +147,49 @@ DebInfo read_deb(const fs::path& path) {
   return d;
 }
 
-Artifacts scan_dir(const fs::path& dir) {
+Artifacts scan_dir(const fs::path& dir, int max_depth) {
   Artifacts a;
   a.dir = dir;
   std::vector<fs::path> debs, dscs;
   std::error_code ec;
-  for (auto& e : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
-    if (!e.is_regular_file(ec)) continue;
-    auto ext = e.path().extension().string();
-    if (ext == ".deb") debs.push_back(e.path());
-    else if (ext == ".dsc") dscs.push_back(e.path());
-    else if (ext == ".changes") a.changes.push_back(e.path());
-    else if (ext == ".buildinfo") a.buildinfos.push_back(e.path());
-    else if (ext == ".asc" || ext == ".sig") a.detached_sigs.push_back(e.path());
+
+  auto visit = [&](const fs::path& p) {
+    auto ext = p.extension().string();
+    if (ext == ".deb") debs.push_back(p);
+    else if (ext == ".dsc") dscs.push_back(p);
+    else if (ext == ".changes") a.changes.push_back(p);
+    else if (ext == ".buildinfo") a.buildinfos.push_back(p);
+    else if (ext == ".asc" || ext == ".sig") a.detached_sigs.push_back(p);
+  };
+
+  if (max_depth == 1) {
+    for (auto& e : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
+      if (!e.is_regular_file(ec)) continue;
+      visit(e.path());
+    }
+  } else {
+    // Release bundles keep one directory per extension (and a separate source
+    // directory), so the scan has to look below the top level.  max_depth == 0
+    // means unlimited; otherwise files deeper than max_depth are ignored.
+    fs::recursive_directory_iterator it(
+        dir, fs::directory_options::skip_permission_denied, ec);
+    const fs::recursive_directory_iterator end;
+    for (; it != end; it.increment(ec)) {
+      if (ec) {
+        ec.clear();
+        continue;
+      }
+      std::error_code de;
+      if (it->is_directory(de)) {
+        if (max_depth > 0 && it.depth() + 1 >= max_depth) it.disable_recursion_pending();
+        continue;
+      }
+      if (!it->is_regular_file(de)) continue;
+      if (max_depth > 0 && it.depth() >= max_depth) continue;
+      visit(it->path());
+    }
   }
-  auto by_name = [](const fs::path& x, const fs::path& y) { return x.filename() < y.filename(); };
+  auto by_name = [](const fs::path& x, const fs::path& y) { return x < y; };
   std::sort(debs.begin(), debs.end(), by_name);
   std::sort(dscs.begin(), dscs.end(), by_name);
   std::sort(a.changes.begin(), a.changes.end(), by_name);

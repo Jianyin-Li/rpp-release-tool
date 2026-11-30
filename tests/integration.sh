@@ -166,6 +166,31 @@ echo "$out" | grep -q "includedeb" || fail "binary not imported outside the .cha
 echo "$out" | grep -q "includedsc" || fail "source not imported outside the .changes"
 say "ok"
 
+echo "[2c] extension-style bundle: source/ and <extension>/ subdirectories"
+NEST="$WORK/nested"
+mkdir -p "$NEST/source" "$NEST/extensions/libccid"
+cp "$PUB"/*.dsc "$PUB"/*.tar.* "$NEST/source/"
+cp "$PUB"/*.deb "$NEST/extensions/libccid/"
+cat > "$NEST/source/ccid_1.8.4-1_source.changes" <<'EOF'
+Format: 1.8
+Source: ccid
+Binary: libccid
+Architecture: source
+Version: 1.8.4-1
+Distribution: trixie
+Maintainer: Test <test@example.com>
+Changed-By: Test <test@example.com>
+Changes:
+ ccid (1.8.4-1) trixie; urgency=medium
+ .
+   * test
+EOF
+out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$NEST") || fail "nested scan failed"
+echo "$out" | grep -q "source/ccid_1.8.4-1_source.changes" || fail "nested .changes not found"
+echo "$out" | grep -q "includedeb.*extensions/libccid/libccid_1.8.4-1_amd64.deb" \
+  || fail "nested .deb not found"
+say "ok"
+
 echo "[3] .dsc without Priority only warns"
 PUB2="$WORK/pub2"
 mkdir -p "$PUB2"
