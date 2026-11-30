@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Assemble the single (uncompressed) tar used to import the release into a
-# reprepro repository.  It contains every .deb plus the matching source
-# package (.dsc and source tar) and the per-architecture .buildinfo files.
-# Raw binaries and the tar itself are kept outside and checksummed.
+# Assemble the bundles used to import the release into a reprepro repository.
+# Both contain every .deb plus the matching source package (.dsc and source
+# tar) and the per-architecture .buildinfo files:
+#   - rpp-release-tool-<version>-repo.tar     uncompressed
+#   - rpp-release-tool_<version>_all.tar.gz   compressed, with SHA256SUMS
+# Raw binaries and the bundles themselves are kept outside and checksummed.
 #
 # Usage: scripts/make-repo-tar.sh [incoming-dir] [dist-dir]
 set -euo pipefail
@@ -37,17 +39,34 @@ case "$TARBALL" in
 esac
 ( cd "$REPO_STAGE" && tar -cf "$TARBALL" ./* )
 
+ALL_STAGE=$(mktemp -d)
+trap 'rm -rf "$REPO_STAGE" "$ALL_STAGE"' EXIT
+cp "${debs[@]}" "${dscs[@]}" "${sources[@]}" "${buildinfos[@]}" "$ALL_STAGE"/
+cp README.md LICENSE "$ALL_STAGE"/
+(
+  cd "$ALL_STAGE"
+  find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%P\n' \
+    | sort | xargs -r sha256sum > SHA256SUMS
+)
+ALL_TAR="$DIST/rpp-release-tool_${VERSION}_all.tar.gz"
+case "$ALL_TAR" in
+  /*) ;;
+  *) ALL_TAR="$(pwd)/$ALL_TAR" ;;
+esac
+( cd "$ALL_STAGE" && tar -czf "$ALL_TAR" ./* )
+
 cp "${debs[@]}" "$DIST"/
 for f in "$SRC"/rpp-release-tool-*-linux-*; do
   [ -f "$f" ] && cp "$f" "$DIST"/
 done
 
 cd "$DIST"
-files=(./*.deb ./*.tar)
+files=(./*.deb ./*.tar ./*.tar.gz)
 for f in ./rpp-release-tool-*-linux-*; do
   [ -f "$f" ] && files+=("$f")
 done
 sha256sum "${files[@]}" > sha256sums.txt
 
 echo "==> repo tar: $TARBALL"
+echo "==> all tar:  $ALL_TAR"
 ls -lh
