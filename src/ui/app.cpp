@@ -555,6 +555,28 @@ void reload_sources(App& a) {
   if (a.package_sets.empty()) a.source_note = tr("sources.empty");
 }
 
+void open_sources(App& a);
+
+// With a single repository there is nothing to pick in the repository tree:
+// derive codename/component from reprepro's config and go straight to the
+// package list.
+void open_upload(App& a) {
+  ensure_selection(a);
+  // Skip the tree only when there is literally nothing to choose: one
+  // repository, one distribution and at most one component.  A repo with
+  // several distributions still needs the picker, otherwise the user could
+  // not change codename.
+  bool trivial = a.cfg.repos.size() == 1 && a.conf.distributions.size() == 1 &&
+                 a.conf.distributions[0].components.size() <= 1;
+  if (trivial) {
+    open_sources(a);
+    return;
+  }
+  a.repos_purpose = ReposPurpose::Upload;
+  a.screen = Screen::Repos;
+  rebuild_repo_rows(a);
+}
+
 void open_sources(App& a) {
   a.sources_return = (a.screen == Screen::Repos || a.screen == Screen::Browse)
                          ? Screen::Repos
@@ -1177,7 +1199,7 @@ std::string footer_hint(App& a) {
       parts = {tr("hint.enter_select"), tr("hint.details"), tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Sources:
-      parts = {tr("hint.mark"), tr("hint.g_preview"), tr("hint.esc"), tr("hint.help")};
+      parts = {tr("hint.space_mark"), tr("hint.g_preview"), tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Browse:
       parts = {tr("hint.enter_open"), tr("hint.esc"), tr("hint.help")};
@@ -1598,26 +1620,31 @@ Element render_report(App& a) {
                         text(trf("preview.checks", oks, warns, blocks)) | dim}));
 
   // Only problems are listed by default; 'i' shows the passing checks too.
-  const int kIssueLines = 6;
-  int shown = 0;
-  int hidden = 0;
+  // The window follows issue_scroll (PgUp/PgDn) so long check lists stay
+  // reachable without stealing the arrow keys from the change tree.
+  std::vector<const Issue*> visible;
   for (const auto& is : a.issues) {
     if (!a.show_ok_issues && is.sev == Severity::Ok) continue;
-    if (shown >= kIssueLines) {
-      ++hidden;
-      continue;
-    }
+    visible.push_back(&is);
+  }
+  const int kIssueLines = 8;
+  const int total = static_cast<int>(visible.size());
+  const int max_start = std::max(0, total - kIssueLines);
+  a.issue_scroll = std::clamp(a.issue_scroll, 0, max_start);
+  for (int i = a.issue_scroll; i < total && i < a.issue_scroll + kIssueLines; ++i) {
+    const Issue& is = *visible[static_cast<std::size_t>(i)];
     Element icon = text(human_issue_mark(is.sev) + " ") | color(sev_color(is.sev));
     Element msg = text(is.msg);
     if (is.sev == Severity::Block) msg |= color(Color::Red);
     else if (is.sev == Severity::Warn) msg |= color(Color::Yellow);
     else msg |= dim;
     lines.push_back(hbox({icon, msg}));
-    ++shown;
   }
-  if (shown == 0) lines.push_back(text(tr("preview.no_issues")) | dim);
-  if (hidden > 0) {
-    lines.push_back(text(trf("preview.more_issues", hidden)) | color(Color::Yellow) | dim);
+  if (total == 0) lines.push_back(text(tr("preview.no_issues")) | dim);
+  if (total > kIssueLines) {
+    lines.push_back(text(trf("preview.issue_window", a.issue_scroll + 1,
+                             std::min(total, a.issue_scroll + kIssueLines), total)) |
+                    color(Color::Yellow) | dim);
   }
 
   lines.push_back(separator());
@@ -1785,8 +1812,8 @@ std::pair<std::vector<HelpItem>, std::vector<HelpItem>> help_items(App& a) {
       break;
     case Screen::Sources:
       page = {{"↑/↓", tr("help.move")},
-              {"+ / -", tr("help.mark")},
-              {"enter", tr("help.expand")},
+              {"enter", tr("help.preview_set")},
+              {"space / + -", tr("help.mark")},
               {"g", tr("help.go")},
               {"a / i", tr("help.selectall")},
               {"v", tr("help.details")},
@@ -1811,6 +1838,7 @@ std::pair<std::vector<HelpItem>, std::vector<HelpItem>> help_items(App& a) {
         page = {{"↑/↓", tr("help.move")},
                 {"enter", tr("help.enter")},
                 {"space", tr("help.fold")},
+                {"PgUp/PgDn", tr("help.scroll_checks")},
                 {"i", tr("help.show_checks")},
                 {"o", tr("help.reselect")},
                 {"p", tr("help.copy")},
@@ -2306,6 +2334,10 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
   // letters must reach the text input (codenames like "sid" or "buster" would
   // otherwise trigger the global single-key shortcuts below).
   const bool typing_codename = a.screen == Screen::Report && a.confirm_step == 2;
+  // While a confirmation step is on screen only Enter/y/Esc (and typing for a
+  // replacing publish) are meaningful; navigation shortcuts must not silently
+  // discard the pending confirmation.
+  const bool confirming = a.screen == Screen::Report && a.confirm_step != 0;
 
   // In the directory browser, printable letters are a jump-to-prefix filter,
   // so they must not trigger the global shortcuts either.
@@ -2313,7 +2345,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
       a.screen == Screen::Browse && e.is_character() && e != Event::Character(' ') &&
       e != Event::Character('?');
 
-  if (e == Event::Character('?') && !typing_codename) {
+  if (e == Event::Character('?') && !confirming) {
     a.help_open = true;
     a.help_scroll = 0;
     return true;
@@ -2321,11 +2353,11 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
   if (a.screen == Screen::Config || a.screen == Screen::Settings) {
     return handle_form(a, e, scr);
   }
-  if (!typing_codename && !browse_typing && e == Event::Character('q')) {
+  if (!confirming && !browse_typing && e == Event::Character('q')) {
     open_quit(a);
     return true;
   }
-  if (!typing_codename && !browse_typing && e == Event::Character('l')) {
+  if (!confirming && !browse_typing && e == Event::Character('l')) {
     set_language(a, current_lang() == Lang::ZhCN ? Lang::EnUS : Lang::ZhCN);
     if (a.cfg_exists) {
       std::string err;
@@ -2333,7 +2365,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
     }
     return true;
   }
-  if (!typing_codename && !browse_typing && e == Event::Character('s')) {
+  if (!confirming && !browse_typing && e == Event::Character('s')) {
     a.return_screen = a.screen;
     a.screen = Screen::Settings;
     a.tab = 0;
@@ -2341,14 +2373,14 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
     build_fields(a);
     return true;
   }
-  if (!typing_codename && !browse_typing && e == Event::Character('t') &&
+  if (!confirming && !browse_typing && e == Event::Character('t') &&
       a.screen != Screen::Repos) {
     a.repos_purpose = ReposPurpose::Upload;
     a.screen = Screen::Repos;
     rebuild_repo_rows(a);
     return true;
   }
-  if (!typing_codename && !browse_typing && e == Event::Character('o') &&
+  if (!confirming && !browse_typing && e == Event::Character('o') &&
       a.screen == Screen::Report) {
     open_sources(a);
     return true;
@@ -2371,9 +2403,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
            e.character()[0] >= '1' && e.character()[0] <= '3')) {
         switch (a.home_sel) {
           case 0:
-            a.repos_purpose = ReposPurpose::Upload;
-            a.screen = Screen::Repos;
-            rebuild_repo_rows(a);
+            open_upload(a);
             break;
           case 1:
             a.repos_purpose = ReposPurpose::Maintain;
@@ -2532,9 +2562,10 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         if (row.type == SrcRow::Type::Group) {
           a.src_group_open[row.group] = !a.src_group_open[row.group];
           rebuild_src_rows(a);
-        } else if (row.set >= 0 && row.set < static_cast<int>(a.set_selected.size())) {
-          auto idx = static_cast<std::size_t>(row.set);
-          toggle_set(a, idx, !a.set_selected[idx]);
+        } else {
+          // A set row: Enter means "next" (preview the current selection);
+          // Space toggles membership.
+          stage_selection(a);
         }
         return true;
       }
@@ -2557,9 +2588,25 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         return true;
       }
       if (e == Event::Character(' ')) {
-        mark_current(!(current_set(a) >= 0 &&
-                       current_set(a) < static_cast<int>(a.set_selected.size()) &&
-                       a.set_selected[static_cast<std::size_t>(current_set(a))]));
+        if (a.src_sel < 0 || a.src_sel >= rows) return true;
+        const SrcRow& row = a.src_rows[static_cast<std::size_t>(a.src_sel)];
+        if (row.type == SrcRow::Type::Set) {
+          if (row.set >= 0 && row.set < static_cast<int>(a.set_selected.size())) {
+            auto idx = static_cast<std::size_t>(row.set);
+            toggle_set(a, idx, !a.set_selected[idx]);
+          }
+        } else {
+          // Space on a group header selects the whole group unless every
+          // member is already selected, in which case it clears them.
+          bool all = true;
+          bool any = false;
+          for (std::size_t i = 0; i < a.set_selected.size(); ++i) {
+            if (static_cast<int>(a.set_status[i]) != row.group) continue;
+            any = true;
+            all = all && a.set_selected[i];
+          }
+          toggle_group(a, row.group, !(any && all));
+        }
         return true;
       }
       if (e == Event::Character('a')) {
@@ -2698,8 +2745,20 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         a.row_sel = std::min(std::max(0, static_cast<int>(a.rows.size()) - 1), a.row_sel + 1);
         return true;
       }
+      if (e == Event::PageUp || e == Event::PageDown) {
+        int visible = 0;
+        for (const auto& is : a.issues) {
+          if (!a.show_ok_issues && is.sev == Severity::Ok) continue;
+          ++visible;
+        }
+        const int step = 8;
+        if (e == Event::PageUp) a.issue_scroll = std::max(0, a.issue_scroll - step);
+        else a.issue_scroll = std::min(std::max(0, visible - step), a.issue_scroll + step);
+        return true;
+      }
       if (e == Event::Character('i')) {
         a.show_ok_issues = !a.show_ok_issues;
+        a.issue_scroll = 0;
         return true;
       }
       if (e == Event::Character('u')) {
@@ -2820,7 +2879,10 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         return true;
       }
       if (e == Event::Escape) {
-        a.screen = Screen::Report;
+        // After publishing the preview no longer reflects the repository, so
+        // go home instead of offering a stale tree.
+        a.screen = a.published ? Screen::Home : Screen::Report;
+        if (a.published) a.home_sel = 0;
         return true;
       }
       if (e == Event::Character('r')) {

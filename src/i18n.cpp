@@ -47,7 +47,8 @@ constexpr Ent kTable[] = {
     {"hint.save", "Ctrl+S 保存", "Ctrl+S save"},
     {"hint.tab", "Tab 切页", "Tab switch"},
     {"hint.mark", "+/- 标记", "+/- mark"},
-    {"hint.g_preview", "g 预览", "g preview"},
+    {"hint.space_mark", "空格 勾选", "space select"},
+    {"hint.g_preview", "Enter 预览", "Enter preview"},
     {"hint.g_run", "g 执行", "g run"},
     {"hint.help", "? 帮助", "? help"},
     {"hint.quit", "q 退出", "q quit"},
@@ -144,7 +145,7 @@ constexpr Ent kTable[] = {
     // ---- local package set picker ----
     {"sources.title", "选择本地包集", "Select local package sets"},
     {"sources.dir", "产物目录", "artifact directory"},
-    {"sources.hint", "[空格/enter] 勾选包集，[a] 全选 [i] 全不选，[g] 预览并继续", "[space/enter] toggle a set, [a] all [i] none, [g] preview and continue"},
+    {"sources.hint", "[空格] 勾选包集，[a] 全选 [i] 全不选，[enter] 预览", "[space] toggle a set, [a] all [i] none, [enter] preview"},
     {"sources.select_any", "至少选择一个包集", "select at least one package set"},
     {"sources.count", "已选 {}/{} 个包集", "{}/{} package set(s) selected"},
     {"sources.files", "{} 个 .dsc / {} 个 .deb", "{} .dsc / {} .deb"},
@@ -330,9 +331,10 @@ constexpr Ent kTable[] = {
     {"preview.warnings", "{} 条提示", "{} warning(s)"},
     {"preview.checks", "通过 {} · 提示 {} · 阻塞 {}", "{} ok · {} warning(s) · {} blocking"},
     {"preview.no_issues", "没有需要处理的问题", "no issues to resolve"},
-    {"preview.more_issues", "… 还有 {} 条（i 展开全部）", "… {} more (i shows all)"},
+    {"preview.issue_window", "问题 {}-{} / {}（PgUp/PgDn 滚动，i 展开全部）", "issues {}-{} of {} (PgUp/PgDn scroll, i shows all)"},
     {"confirm.ready", "按 y 或 Enter 发布 {} 条 reprepro 命令", "press y or Enter to run {} reprepro command(s)"},
     {"help.show_checks", "显示 / 隐藏全部检查", "show/hide all checks"},
+    {"help.scroll_checks", "滚动检查列表", "scroll the check list"},
     {"diff.counts", "+{}  *{}  ·{}", "+{}  *{}  ·{}"},
     {"diff.collapsed", "({} 项已折叠)", "({} folded)"},
 
@@ -436,6 +438,7 @@ constexpr Ent kTable[] = {
     {"help.mark", "标记 / 取消标记", "mark / unmark"},
     {"help.expand", "展开 / 折叠", "expand / collapse"},
     {"help.go", "预览并继续", "preview and continue"},
+    {"help.preview_set", "预览选中的包集", "preview selected sets"},
     {"help.run", "预览并执行", "preview and execute"},
     {"help.done", "完成，返回主页", "done, back to home"},
 

@@ -9,6 +9,13 @@ rpp-release-tool (0.2.0) trixie; urgency=medium
     of "ok" lines.
   * Re-checking or rescanning happens on the same page: p copies the
     reprepro commands, o returns to the package sets, r rescans.
+  * With a single configured repository the repository tree is skipped and
+    the package list opens directly; multiple repositories still show it.
+  * Enter on a package set now snapshots and previews the selection, so the
+    common path no longer requires remembering g; space toggles a set and
+    selects/clears a whole group.
+  * After publishing, Enter or Esc on the result page returns home instead
+    of reopening the now stale preview.
 
  -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Tue, 01 Dec 2026 00:20:00 +0000
 
