@@ -1,3 +1,13 @@
+rpp-release-tool (0.0.8) trixie; urgency=medium
+
+  * Ship rpp-release-tool_<version>_all.tar.gz next to the uncompressed repo
+    tar: both contain the per-architecture .debs, the source package and the
+    .buildinfo files, so a single downloaded bundle serves both installation
+    and reprepro import. The all bundle also carries README, LICENSE and an
+    internal SHA256SUMS.
+
+ -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Mon, 30 Nov 2026 14:05:00 +0000
+
 rpp-release-tool (0.0.7) trixie; urgency=medium
 
   * Publish one source package at a time: selecting a set in the Sources
