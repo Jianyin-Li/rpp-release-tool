@@ -17,34 +17,50 @@ concurrency:
 jobs:
   build:
     name: Build ${{ matrix.arch }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Build each architecture on its native runner instead of emulating
+          # arm64 with QEMU, which dominated the wall clock.
           - arch: amd64
-            platform: linux/amd64
+            runner: ubuntu-latest
           - arch: arm64
-            platform: linux/arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        if: matrix.arch != 'amd64'
-        uses: docker/setup-qemu-action@v3
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ matrix.arch }}-${{ hashFiles('src/**', 'tests/**', 'CMakeLists.txt', 'debian/**') }}
+          restore-keys: |
+            ccache-${{ matrix.arch }}-
 
       - name: Build, test and package in debian:trixie
         run: |
-          docker run --rm --platform "${{ matrix.platform }}" \
+          mkdir -p "${{ runner.temp }}/ccache"
+          docker run --rm \
             -v "$PWD:/work" -w /work \
+            -v "${{ runner.temp }}/ccache:/ccache" \
             -e DEBIAN_FRONTEND=noninteractive \
+            -e CCACHE_DIR=/ccache \
             debian:trixie bash -c '
               set -e
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential cmake libftxui-dev libtomlplusplus-dev \
-                dpkg-dev debhelper fakeroot file xz-utils
+                dpkg-dev debhelper fakeroot file xz-utils ccache
+              # ccache masquerade mode: debhelper calls plain gcc/g++ from PATH.
+              mkdir -p /tmp/ccache-bin
+              for tool in gcc g++ cc c++; do
+                ln -sf /usr/bin/ccache "/tmp/ccache-bin/$tool"
+              done
+              export PATH="/tmp/ccache-bin:$PATH"
+              ccache --show-stats || true
               if [ "${{ matrix.arch }}" = "amd64" ]; then
                 bash scripts/make-release.sh --source dist
               else
@@ -52,6 +68,7 @@ jobs:
               fi
               find . -maxdepth 1 -name "obj-*" -type d \
                 -exec ctest --test-dir {} --output-on-failure \;
+              ccache --show-stats || true
             '
 
       - name: Fix workspace ownership
