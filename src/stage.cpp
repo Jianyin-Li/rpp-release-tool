@@ -76,11 +76,16 @@ void prune_stage_root(const fs::path& base) {
 
 }  // namespace
 
-fs::path default_stage_root() {
-  if (auto e = env("RPP_RELEASE_STAGE"); !e.empty()) return expand_user(e);
+fs::path default_cache_root() {
+  if (auto e = env("RPP_RELEASE_CACHE"); !e.empty()) return expand_user(e);
   std::string xdg = env("XDG_CACHE_HOME");
   fs::path base = xdg.empty() ? expand_user("~/.cache") : fs::path(xdg);
-  return base / "rpp-release-tool" / "stage";
+  return base / "rpp-release-tool";
+}
+
+fs::path default_stage_root() {
+  if (auto e = env("RPP_RELEASE_STAGE"); !e.empty()) return expand_user(e);
+  return default_cache_root() / "stage";
 }
 
 StageResult stage_artifacts(const Artifacts& art, const fs::path& root) {

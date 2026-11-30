@@ -454,6 +454,53 @@ static void test_checks() {
     return i.code == "buildinfo.missing" && i.sev == rpp::Severity::Warn;
   }));
 
+  // Two independent packages in one directory: every .deb is matched to its
+  // own .dsc and a second .dsc is no longer a scene-level error.
+  art.dscs[0].fields["Version"] = "1.0-1";
+  write_file(dir / "zlib_2.0.orig.tar.xz", "0123456789");
+  write_file(dir / "zlib_2.0-1.dsc", "");
+  write_file(dir / "libzlib_2.0-1_amd64.deb", "");
+  rpp::DscInfo zd;
+  zd.path = dir / "zlib_2.0-1.dsc";
+  zd.fields["Source"] = "zlib";
+  zd.fields["Version"] = "2.0-1";
+  zd.fields["Binary"] = "libzlib";
+  zd.fields["Priority"] = "optional";
+  zd.files.push_back({"zlib_2.0.orig.tar.xz", 10, "781e5e245d69b566979b86e28d23f2c7", ""});
+  zd.has_files_block = true;
+  art.dscs.push_back(zd);
+  rpp::DebInfo zb;
+  zb.path = dir / "libzlib_2.0-1_amd64.deb";
+  zb.package = "libzlib";
+  zb.version = "2.0-1";
+  zb.arch = "amd64";
+  zb.source = "zlib";
+  zb.priority = "optional";
+  art.debs.push_back(zb);
+
+  pol.buildinfo = "ignore";
+  issues = rpp::run_checks(ci);
+  CHECK(!rpp::has_blocking(issues));
+  CHECK(std::none_of(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+    return i.code == "scene.multi_dsc";
+  }));
+  CHECK(std::count_if(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+          return i.code == "arch.missing";
+        }) == 0);
+
+  // Two .dsc files for the same source version cannot both be imported.
+  auto dup = zd;
+  dup.path = dir / "zlib_2.0-1_copy.dsc";
+  write_file(dup.path, "");
+  art.dscs.push_back(dup);
+  issues = rpp::run_checks(ci);
+  CHECK(std::any_of(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+    return i.code == "dsc.duplicate" && i.sev == rpp::Severity::Block;
+  }));
+  art.dscs.pop_back();
+  art.debs.pop_back();
+  art.dscs.pop_back();
+
   // An unlisted native source tar is flagged, a binary runtime bundle is not.
   art.dscs[0].fields["Version"] = "1:2.0";
   write_file(dir / "ccid_2.0.tar.xz", "x");
@@ -665,6 +712,9 @@ static void test_i18n() {
 }
 
 int main() {
+  // Keep the metadata cache out of the user's real cache directory.
+  std::string cache = std::string("/tmp/rpp-test-cache-") + std::to_string(::getpid());
+  setenv("RPP_RELEASE_CACHE", cache.c_str(), 1);
   test_dsc_parse();
   test_reprepro_conf();
   test_policy_defaults();
@@ -679,6 +729,8 @@ int main() {
   test_stage_snapshot();
   test_version_compare();
   test_i18n();
+  std::error_code ec;
+  fs::remove_all(cache, ec);
   if (g_fail) {
     std::cerr << g_fail << " test(s) failed\n";
     return 1;

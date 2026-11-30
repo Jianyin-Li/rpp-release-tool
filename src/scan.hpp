@@ -8,8 +8,11 @@
 namespace rpp {
 
 // Scan `dir` for .deb/.dsc/.changes/.buildinfo files.  `max_depth` limits how
-// deep subdirectories are searched (1 = only `dir`, 0 = unlimited).
-Artifacts scan_dir(const fs::path& dir, int max_depth = 3);
+// deep subdirectories are searched (1 = only `dir`, 0 = unlimited).  Binary
+// metadata (Package/Source/Version/Architecture/...) is read from the control
+// member only and cached on disk, so repeated scans and package-set switching
+// do not shell out to dpkg-deb again and never load package payloads.
+Artifacts scan_dir(const fs::path& dir, int max_depth = 3, bool use_cache = true);
 DscInfo parse_dsc(const fs::path& path);
 DebInfo read_deb(const fs::path& path);
 

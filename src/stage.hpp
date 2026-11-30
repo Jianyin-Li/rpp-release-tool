@@ -15,6 +15,7 @@ struct StageResult {
   std::size_t copied = 0;  // files cloned (reflink) or byte-copied
 };
 
+fs::path default_cache_root();
 fs::path default_stage_root();
 
 // Copy the artifacts into a fresh directory below default_stage_root() (or

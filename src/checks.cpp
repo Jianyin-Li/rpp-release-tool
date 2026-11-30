@@ -1,6 +1,7 @@
 #include "checks.hpp"
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -105,10 +106,6 @@ std::vector<Issue> run_checks(const CheckInput& in) {
       r.push_back({Severity::Block, "scene.empty", tr("scan.scene.empty"), {}, a.dir});
       break;
   }
-  if (a.dscs.size() > 1) {
-    r.push_back({Severity::Block, "scene.multi_dsc",
-                 trf("scan.multi_dsc", a.dscs.size()), {}, a.dir});
-  }
 
   // ---- source package ----------------------------------------------------
   std::set<std::string> listed_files;
@@ -163,38 +160,84 @@ std::vector<Issue> run_checks(const CheckInput& in) {
   }
 
   // ---- orphan source artifacts ------------------------------------------
+  // A bundle may ship several source packages, each with its own tarballs, so
+  // every directory holding a .dsc is inspected against the .dsc files it
+  // contains.
   if (!a.dscs.empty()) {
-    const DscInfo& source_dsc = a.dscs.front();
+    std::map<fs::path, std::vector<const DscInfo*>> by_dir;
+    for (const auto& d : a.dscs) by_dir[d.path.parent_path()].push_back(&d);
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(source_dsc.path.parent_path(),
-                                          fs::directory_options::skip_permission_denied, ec)) {
-      if (!e.is_regular_file(ec)) continue;
-      auto name = e.path().filename().string();
-      auto ext = e.path().extension().string();
-      if (ext == ".deb" || ext == ".dsc" || ext == ".changes" || ext == ".buildinfo" ||
-          ext == ".asc" || ext == ".sig")
-        continue;
-      if (!is_source_artifact_for(e.path(), source_dsc)) continue;
-      if (!listed_files.count(name)) {
-        r.push_back({Severity::Warn, "file.unlisted", trf("check.file.unlisted", name), {}, e.path()});
+    for (const auto& [dir, dscs] : by_dir) {
+      for (auto& e : fs::directory_iterator(dir,
+                                            fs::directory_options::skip_permission_denied, ec)) {
+        if (!e.is_regular_file(ec)) continue;
+        auto name = e.path().filename().string();
+        auto ext = e.path().extension().string();
+        if (ext == ".deb" || ext == ".dsc" || ext == ".changes" || ext == ".buildinfo" ||
+            ext == ".asc" || ext == ".sig")
+          continue;
+        bool referenced = false;
+        for (const auto* d : dscs) {
+          if (is_source_artifact_for(e.path(), *d)) {
+            referenced = true;
+            break;
+          }
+        }
+        if (!referenced) continue;
+        if (!listed_files.count(name)) {
+          r.push_back({Severity::Warn, "file.unlisted", trf("check.file.unlisted", name), {}, e.path()});
+        }
       }
     }
   }
 
   // ---- binary packages ---------------------------------------------------
-  std::set<std::string> have_archs;
-  std::set<std::string> have_pkgs;
-  std::set<std::string> dsc_versions;
-  std::set<std::string> dsc_sources;
+  // A directory can hold several independent packages (one source package per
+  // package build).  Group them by (Source, Version) and match every .deb to
+  // its own group through the control fields instead of assuming a single
+  // global source.
+  struct SrcGroup {
+    const DscInfo* dsc = nullptr;
+    std::set<std::string> binaries;  // declared in the .dsc Binary field
+    std::set<std::string> packages;  // .deb files present
+    std::set<std::string> archs;
+    std::size_t debs = 0;
+  };
+  std::map<std::pair<std::string, std::string>, SrcGroup> groups;
   for (const auto& d : a.dscs) {
-    dsc_versions.insert(d.field("Version"));
-    dsc_sources.insert(dsc_source_name(d));
+    auto name = dsc_source_name(d);
+    auto version = d.field("Version");
+    if (name.empty() || version.empty()) continue;  // already reported
+    auto key = std::make_pair(name, version);
+    auto [it, inserted] = groups.emplace(key, SrcGroup{});
+    auto& g = it->second;
+    if (!inserted && g.dsc != nullptr) {
+      r.push_back({Severity::Block, "dsc.duplicate",
+                   trf("check.dsc.duplicate", name, version,
+                       g.dsc->path.filename().string(), d.path.filename().string()),
+                   {}, d.path});
+      continue;
+    }
+    g.dsc = &d;
+    for (const auto& b : dsc_binaries(d)) g.binaries.insert(b);
   }
-  const DscInfo* dsc = a.dscs.empty() ? nullptr : &a.dscs.front();
-  std::set<std::string> dsc_bins;
-  if (dsc) {
-    for (const auto& b : dsc_binaries(*dsc)) dsc_bins.insert(b);
+
+  std::string known_sources;
+  for (const auto& [key, g] : groups) {
+    (void)g;
+    if (!known_sources.empty()) known_sources += ", ";
+    known_sources += key.first;
   }
+
+  auto group_of = [&](const DebInfo& d) -> SrcGroup* {
+    auto name = deb_source_name(d);
+    auto exact = groups.find({name, d.version});
+    if (exact != groups.end()) return &exact->second;
+    for (auto& [key, g] : groups) {
+      if (key.first == name) return &g;
+    }
+    return nullptr;
+  };
 
   std::set<std::string> buildinfo_archs;
   for (const auto& b : a.buildinfos) {
@@ -209,25 +252,28 @@ std::vector<Issue> run_checks(const CheckInput& in) {
                    trf("err.cannot_read", d.path.filename().string(), "dpkg-deb -f"), {}, d.path});
       continue;
     }
-    have_archs.insert(d.arch);
-    have_pkgs.insert(d.package);
 
-    if (dsc) {
-      if (!dsc->field("Version").empty() && d.version != dsc->field("Version")) {
+    SrcGroup* g = group_of(d);
+    if (g != nullptr) {
+      g->packages.insert(d.package);
+      g->archs.insert(d.arch);
+      ++g->debs;
+      if (g->dsc != nullptr && !g->dsc->field("Version").empty() &&
+          d.version != g->dsc->field("Version")) {
         r.push_back({Severity::Block, "deb.version",
-                     trf("check.deb.version", d.path.filename().string(), d.version, dsc->field("Version")),
+                     trf("check.deb.version", d.path.filename().string(), d.version,
+                         g->dsc->field("Version")),
                      {}, d.path});
       }
-      auto src = deb_source_name(d);
-      if (!dsc_sources.empty() && !dsc_sources.count(src)) {
-        r.push_back({Severity::Block, "deb.source",
-                     trf("check.deb.source", d.path.filename().string(), src, dsc_source_name(*dsc)),
-                     {}, d.path});
+      if (!g->binaries.empty() && !g->binaries.count(d.package)) {
+        r.push_back({Severity::Warn, "deb.binary", trf("check.deb.binary", d.package), {}, d.path});
       }
-      if (!dsc_bins.empty() && !dsc_bins.count(d.package)) {
-        r.push_back({Severity::Warn, "deb.binary",
-                     trf("check.deb.binary", d.package), {}, d.path});
-      }
+    } else if (!a.dscs.empty()) {
+      // Source packages were shipped, but none of them builds this binary.
+      r.push_back({Severity::Block, "deb.source",
+                   trf("check.deb.source", d.path.filename().string(), deb_source_name(d),
+                       known_sources),
+                   {}, d.path});
     }
 
     if (d.arch != "all" && !targets.empty() && !targets.count(d.arch)) {
@@ -251,33 +297,38 @@ std::vector<Issue> run_checks(const CheckInput& in) {
     }
   }
 
-  // Binaries declared by the .dsc but not shipped in this directory.  This is
-  // legitimate when only a subset is being published, so it stays a warning.
-  if (dsc && !dsc_bins.empty()) {
-    for (const auto& b : dsc_bins) {
-      if (!have_pkgs.count(b)) {
+  // Binaries declared by a .dsc but not shipped next to it.  This is
+  // legitimate when only a subset is being published, so it stays a warning;
+  // a source-only publish is not flagged at all.
+  for (const auto& [key, g] : groups) {
+    (void)key;
+    if (g.dsc == nullptr || g.debs == 0) continue;
+    for (const auto& b : g.binaries) {
+      if (!g.packages.count(b)) {
         r.push_back({Severity::Warn, "deb.declared_missing",
-                     trf("check.deb.declared_missing", b), {}, dsc->path});
+                     trf("check.deb.declared_missing", b), {}, g.dsc->path});
       }
     }
   }
 
-  // Architecture coverage.  A source that only builds Architecture: all
-  // binaries is available on every architecture, so "all" alone satisfies
-  // every target binary architecture.
+  // Architecture coverage, per package group: one source may only build for a
+  // subset of the target architectures even though another one builds them all.
   if (!targets.empty() && !a.debs.empty() && !a.dscs.empty()) {
     auto miss_sev = policy_severity(pol.missing_arch, Severity::Block);
-    bool only_all = have_archs.size() == 1 && have_archs.count("all") != 0;
-    for (const auto& t : targets) {
-      if (!have_archs.count(t) && !only_all) {
-        if (miss_sev != Severity::Ok) {
-          r.push_back({miss_sev, "arch.missing", trf("check.arch.missing", t), {}, a.dir});
+    for (const auto& [key, g] : groups) {
+      if (g.dsc == nullptr || g.debs == 0) continue;
+      bool only_all = g.archs.size() == 1 && g.archs.count("all") != 0;
+      for (const auto& t : targets) {
+        if (!g.archs.count(t) && !only_all && miss_sev != Severity::Ok) {
+          r.push_back({miss_sev, "arch.missing",
+                       trf("check.arch.missing_source", key.first, t), {}, a.dir});
         }
       }
-    }
-    for (const auto& h : have_archs) {
-      if (h != "all" && !targets.count(h)) {
-        r.push_back({Severity::Warn, "arch.extra", trf("check.arch.extra", h), {}, a.dir});
+      for (const auto& h : g.archs) {
+        if (h != "all" && !targets.count(h)) {
+          r.push_back({Severity::Warn, "arch.extra",
+                       trf("check.arch.extra_source", key.first, h), {}, a.dir});
+        }
       }
     }
   }
