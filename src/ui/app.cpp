@@ -540,12 +540,11 @@ void reload_sources(App& a) {
                                    &repo_ver);
     a.set_repo_ver[i] = repo_ver;
   }
-  // Only one set can be published at a time; pre-select the first one that
-  // actually changes something.
+  // Pre-select everything that actually changes something; the user can
+  // uncheck individual sets before continuing.
   for (std::size_t i = 0; i < a.package_sets.size(); ++i) {
     if (a.set_status[i] == SetStatus::Upgrade || a.set_status[i] == SetStatus::New) {
       a.set_selected[i] = true;
-      break;
     }
   }
   rebuild_src_rows(a);
@@ -629,19 +628,25 @@ void choose_dir(App& a, const fs::path& dir) {
   a.toast = tr("browse.chosen");
 }
 
-// One source package at a time: a mixed upload would make reprepro reject the
-// .changes, so selecting a set clears every other selection.
-void select_only(App& a, std::size_t idx, bool on) {
-  std::fill(a.set_selected.begin(), a.set_selected.end(), false);
-  if (on && idx < a.set_selected.size()) a.set_selected[idx] = true;
+// Several sets may be selected: staging flattens them into one snapshot and
+// reprepro gets one command per artifact, so independent packages can be
+// published in a single run.
+void toggle_set(App& a, std::size_t idx, bool on) {
+  if (idx < a.set_selected.size()) a.set_selected[idx] = on;
+}
+
+void toggle_group(App& a, int group, bool on) {
+  for (std::size_t i = 0; i < a.set_selected.size(); ++i) {
+    if (static_cast<int>(a.set_status[i]) == group) toggle_set(a, i, on);
+  }
 }
 
 // Take an immutable snapshot of the selected sets and continue with it.
 void stage_selection(App& a) {
   const int selected = static_cast<int>(
       std::count(a.set_selected.begin(), a.set_selected.end(), true));
-  if (selected != 1) {
-    a.source_note = tr("sources.select_one");
+  if (selected == 0) {
+    a.source_note = tr("sources.select_any");
     return;
   }
   Artifacts sel = select_artifacts(a.source_art, a.package_sets, a.set_selected);
@@ -657,7 +662,7 @@ void stage_selection(App& a) {
   if (!a.stage_dir.empty()) a.stale_stages.push_back(a.stage_dir);
   a.stage_dir = st.dir;
   a.art = st.art;
-  a.toast = trf("sources.staged", st.dir.string());
+  a.toast = trf("sources.staged_n", selected, st.dir.string());
   evaluate_art(a);
   a.screen = Screen::Report;
 }
@@ -2561,7 +2566,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
           rebuild_src_rows(a);
         } else if (row.set >= 0 && row.set < static_cast<int>(a.set_selected.size())) {
           auto idx = static_cast<std::size_t>(row.set);
-          select_only(a, idx, !a.set_selected[idx]);
+          toggle_set(a, idx, !a.set_selected[idx]);
         }
         return true;
       }
@@ -2570,14 +2575,9 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         const SrcRow& row = a.src_rows[static_cast<std::size_t>(a.src_sel)];
         if (row.type == SrcRow::Type::Set) {
           if (row.set >= 0 && row.set < static_cast<int>(a.set_selected.size()))
-            select_only(a, static_cast<std::size_t>(row.set), on);
+            toggle_set(a, static_cast<std::size_t>(row.set), on);
         } else {
-          for (std::size_t i = 0; i < a.package_sets.size(); ++i) {
-            if (static_cast<int>(a.set_status[i]) == row.group) {
-              select_only(a, i, on);
-              break;
-            }
-          }
+          toggle_group(a, row.group, on);
         }
       };
       if (e == Event::Character('+') || e == Event::Character('=')) {
@@ -2594,13 +2594,12 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
                        a.set_selected[static_cast<std::size_t>(current_set(a))]));
         return true;
       }
-      if (e == Event::Character('a') || e == Event::Character('i')) {
-        for (std::size_t i = 0; i < a.set_selected.size(); ++i) {
-          if (a.set_status[i] == SetStatus::Upgrade || a.set_status[i] == SetStatus::New) {
-            select_only(a, i, true);
-            break;
-          }
-        }
+      if (e == Event::Character('a')) {
+        for (std::size_t i = 0; i < a.set_selected.size(); ++i) toggle_set(a, i, true);
+        return true;
+      }
+      if (e == Event::Character('i')) {
+        for (std::size_t i = 0; i < a.set_selected.size(); ++i) toggle_set(a, i, false);
         return true;
       }
       if (e == Event::Character('g')) {

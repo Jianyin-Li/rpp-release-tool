@@ -1,8 +1,8 @@
 # rpp-release-tool
 
-版本：**0.0.9**
+版本：**0.1.0**
 
-reprepro 的**发布前置闸门**：扫描产物目录（默认向下 3 级，可识别按扩展名分目录的发布包） → 校验 `.deb` / `.dsc` → 预检目标仓库 → 预览变更树 → 确认 → 真正执行 reprepro → 发布后核对。
+reprepro 的**发布前置闸门**：扫描产物目录（默认向下 3 级，可识别按扩展名分目录的发布包；扫描结果按 `Source`/`Version` 自动归类成多个包） → 校验 `.deb` / `.dsc` → 预检目标仓库 → 预览变更树 → 确认 → 真正执行 reprepro → 发布后核对。
 
 TUI 基于 FTXUI，配置用 TOML（默认 `~/.config/rpp-release-tool/config.toml`），界面支持 **zh-CN / en-US**。
 
@@ -18,6 +18,8 @@ TUI 基于 FTXUI，配置用 TOML（默认 `~/.config/rpp-release-tool/config.to
 | `.dsc` 的 `Files:` / `Checksums-Sha256:` 中每个文件存在，size / md5 / sha256 对得上 | 阻塞 |
 | `.dsc` 的 `Priority:` 可省略（原生源码包常见，reprepro 可正常处理） | 提示 |
 | `.deb` 的 control 也必须有 `Priority:`（实测 reprepro 会 `No priority given, skipping`） | 阻塞 |
+| 一个目录里有多个源码包：逐个按 `Source`/`Version` 归类，各自与自己的 `.deb` 配对校验 | 允许 |
+| 同一 `Source` + `Version` 出现两份 `.dsc`（reprepro 只能收一份） | 阻塞 |
 | `.dsc` 的 `Version` 与所有 `.deb` 的 `Version` 一致；`Source` 名一致；`Binary:` 列表覆盖所有 deb | 阻塞 |
 | `.deb` 覆盖的架构 = 目标架构集合（`all` 单独处理） | 按 policy |
 | `.orig.tar.*` 的 `.asc` 签名 | 可选，不强制 |
@@ -68,12 +70,12 @@ bash scripts/make-repo-tar.sh build-out dist
 
 输出：
 
-- `rpp-release-tool_0.0.9_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
-- `rpp-release-tool-0.0.9-linux-<arch>`：原始二进制（dh_strip 已 strip）。
-- `rpp-release-tool_0.0.9_all.tar.gz`：**推荐下载**，包含下面 repo tar 的全部内容 + `SHA256SUMS`，一个包同时用于安装和 reprepro 导入。
-- `rpp-release-tool-0.0.9-repo.tar`：**不压缩**，包含：
+- `rpp-release-tool_0.1.0_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
+- `rpp-release-tool-0.1.0-linux-<arch>`：原始二进制（dh_strip 已 strip）。
+- `rpp-release-tool_0.1.0_all.tar.gz`：**推荐下载**，包含下面 repo tar 的全部内容 + `SHA256SUMS`，一个包同时用于安装和 reprepro 导入。
+- `rpp-release-tool-0.1.0-repo.tar`：**不压缩**，包含：
   - 全部架构的 `.deb`
-  - `rpp-release-tool_0.0.9.dsc` + 源码 `rpp-release-tool_0.0.9.tar.xz`
+  - `rpp-release-tool_0.1.0.dsc` + 源码 `rpp-release-tool_0.1.0.tar.xz`
   - 每个架构的 `.buildinfo`
   
   解包后直接指向该目录，本工具会看到完整源码 + 两个二进制 + buildinfo，不再有 “only .deb / missing .buildinfo” 警告。
@@ -86,7 +88,7 @@ CI（`.github/workflows/ci.yml`）用 matrix 在 Debian trixie 里构建两种�
 | amd64 | `linux/amd64` |
 | arm64 | `linux/arm64`（QEMU） |
 
-每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成 `rpp-release-tool-0.0.9-repo.tar`、`rpp-release-tool_0.0.9_all.tar.gz` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、repo tar、all tar、校验和文件。
+每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成 `rpp-release-tool-0.1.0-repo.tar`、`rpp-release-tool_0.1.0_all.tar.gz` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、repo tar、all tar、校验和文件。
 
 ---
 
@@ -244,7 +246,8 @@ rpp-release-tool /tmp/pub/ccid
 - 状态由本地包与当前 codename/component 的仓库内容比较得出：`可更新`、`新增`、`降级`、`已存在`。版本比较用 dpkg 规则（epoch、`~`、revision）。
 - `↑/↓` 移动；`enter` 在分组上展开/折叠，在包集上切换标记；`+` 标记，`-` 取消（在分组上操作会作用于整组）。
 - 默认只预标记 `可更新` 和 `新增`；`已存在` 分组默认折叠，需要时可以展开后手动标记（用于强制重发）。
-- `g` = 生成快照并进入预览（即原来的“回车继续”）；`a` 全选，`i` 反选，`v` 看包集详情，`d` 换目录，`r` 重新扫描并重新比较，`esc` 返回。
+- 可以同时勾选**多个包集**：快照会把它们摊平到同一个目录，rpp 再为每个产物生成一条 reprepro 命令，一次发布多个独立包。
+- `g` = 生成快照并进入预览；`a` 全选，`i` 全不选，`v` 看包集详情，`d` 换目录，`r` 重新扫描并重新比较，`esc` 返回。
 - 底栏会显示 `待发布: N 个包集`。
 - `d` 打开目录浏览器：列表第一行是“✓ 使用当前目录”，`enter` 直接选中它（或按 `空格`）；其余行 `enter` 进入目录，`←` 返回上级。目录行会显示其中的 `.deb`/`.dsc`/`.changes` 数量。
 - 目录浏览器里直接输入字母即可**按前缀跳转**（大小写不敏感），继续输入会不断收窄；`退格` 删除字符，`esc` 清除筛选（再按一次返回）。筛选状态会显示在顶部，`ctrl+r` 重新读取当前目录。
@@ -333,7 +336,13 @@ rpp-release-tool --no-tui --check-only --config cfg.toml /tmp/pub/ccid
 rpp-release-tool --no-tui --print-cmd --config cfg.toml /tmp/pub/ccid
 rpp-release-tool --no-tui --ack --config cfg.toml /tmp/pub/ccid      # 真发布
 rpp-release-tool --no-tui --ack --replace --config cfg.toml /tmp/pub/ccid  # 覆盖同版本
+rpp-release-tool --no-tui --check-only --depth 0 --config cfg.toml /tmp/pub  # 不限扫描深度
+rpp-release-tool --no-tui --check-only --no-cache --config cfg.toml /tmp/pub  # 忽略元数据缓存
 ```
+
+扫描时只读 `.deb` 的 control 字段（`dpkg-deb -f`），并按 `路径 + 大小 + mtime` 缓存在
+`~/.cache/rpp-release-tool/deb-index.tsv`（`RPP_RELEASE_CACHE` 可改）。包体从不读入内存，
+所以切换包集或反复扫描不会重复解析，几十个包也只占几 KB 内存。文件被重新构建（大小或 mtime 变了）时自动重新读取。
 
 - 缺 `.deb`/`.dsc`：`--ack` 确认即可
 - 同版本覆盖：`--ack` **不够**，必须显式加 `--replace`（未加时退出码 2，且不会执行任何命令）
@@ -382,7 +391,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 - `tests/unit_tests.cpp`：dsc 解析（clearsign）、配置往返、diff、折叠阈值、检查规则、i18n
-- `tests/integration.sh`：用真实 `dpkg-source` / `dpkg-deb` 造包，跑 `--check-only` 的六种场景
+- `tests/integration.sh`：用真实 `dpkg-source` / `dpkg-deb` 造包，跑 `--check-only` 的各种场景（含多源码包目录、重复 `.dsc`、嵌套目录、`.changes`）
 - `tests/make_pkg.sh`：可复用的小包生成器
 - `tests/make_fixtures.sh`：生成完整测试矩阵（见下）
 
@@ -434,7 +443,6 @@ docker exec rpp-trixie /work/build/rpp-release-tool --no-tui --ack --config /rea
 
 - 只支持本机路径（不做远程/ssh 传输）
 - 覆盖（`*`）默认关闭，需要 `[policy].allow_replace = true`；非交互下还要 `--replace`
-- 一个目录里可以放多个源码包（来源页会按 `Source`/`Version` 分组），但**一次只能发布一个**；同时选中多个会被拒绝，避免把不同源码版本的 `.dsc` 混进同一次 `reprepro include`
 - `.asc` 签名不强制；`.buildinfo` 缺失默认只提示（CPack 可能只有 `_source.buildinfo`）
 - 不解析 `conf/overrides` 的 Priority/Section 覆盖（依赖 control 字段）
 - 未实现 `incoming/` + `processincoming` 路径（配置里保留了 `incoming` 字段）

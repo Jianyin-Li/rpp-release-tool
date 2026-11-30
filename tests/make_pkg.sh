@@ -7,15 +7,15 @@ VER=${2:-1.8.4-1}
 ARCH=${3:-amd64}
 SEED=${4:-}
 UPVER=${VER%-*}          # 1.8.4-1 -> 1.8.4
-SRCNAME=ccid
+SRCNAME=${SRCNAME:-ccid}
 WORK=$(mktemp -d /tmp/rpp-mk-XXXXXX)
 trap 'rm -rf "$WORK"' EXIT
 export LC_ALL=C
 
 SRC="$WORK/src/${SRCNAME}-${UPVER}"
 mkdir -p "$SRC/debian/source" "$WORK/upstream/${SRCNAME}-${UPVER}" "$OUT"
-cat > "$SRC/debian/control" <<'EOF'
-Source: ccid
+cat > "$SRC/debian/control" <<EOF
+Source: ${SRCNAME}
 Section: libs
 Priority: optional
 Maintainer: Test <test@example.com>
@@ -23,9 +23,9 @@ Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.6.2
 Rules-Requires-Root: no
 
-Package: libccid
+Package: lib${SRCNAME}
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: \${shlibs:Depends}, \${misc:Depends}
 Description: test package for rpp-release-tool
  A long description line.
 EOF
@@ -54,7 +54,7 @@ PKG="$WORK/pkg"
 mkdir -p "$PKG/DEBIAN" "$PKG/usr/share/doc/libccid"
 cat > "$PKG/DEBIAN/control" <<EOF
 Source: ${SRCNAME}
-Package: libccid
+Package: lib${SRCNAME}
 Version: ${VER}
 Architecture: ${ARCH}
 Maintainer: Test <test@example.com>
@@ -64,7 +64,7 @@ Description: test package for rpp-release-tool
  A long description line.
 EOF
 echo "payload ${VER} ${SEED}" > "$PKG/usr/share/doc/libccid/README"
-dpkg-deb --build "$PKG" "$OUT/libccid_${VER}_${ARCH}.deb" >/dev/null 2>&1
+dpkg-deb --build "$PKG" "$OUT/lib${SRCNAME}_${VER}_${ARCH}.deb" >/dev/null 2>&1
 
 # reprepro (unlike dpkg-source) requires a top-level Priority in .dsc
 sed -i "/^Source: ${SRCNAME}\$/a Priority: optional" "$OUT"/*.dsc

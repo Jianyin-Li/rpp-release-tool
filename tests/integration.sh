@@ -191,6 +191,30 @@ echo "$out" | grep -q "includedeb.*extensions/libccid/libccid_1.8.4-1_amd64.deb"
   || fail "nested .deb not found"
 say "ok"
 
+echo "[2d] several independent packages in one directory"
+HERE=$(cd "$(dirname "$0")" && pwd)
+MULTI="$WORK/multi"
+mkdir -p "$MULTI"
+bash "$HERE/make_pkg.sh" "$MULTI" 1.8.4-1 amd64 a >/dev/null
+SRCNAME=zlib bash "$HERE/make_pkg.sh" "$MULTI" 2.0-1 amd64 b >/dev/null
+out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$MULTI") \
+  || fail "multi-package directory was rejected"
+echo "$out" | grep -q "2 .deb / 2 .dsc" || fail "did not see both source packages"
+echo "$out" | grep -q "includedsc.*ccid_1.8.4-1.dsc" || fail "ccid source not published"
+echo "$out" | grep -q "includedsc.*zlib_2.0-1.dsc" || fail "zlib source not published"
+echo "$out" | grep -q "includedeb.*libccid_1.8.4-1_amd64.deb" || fail "ccid binary not published"
+echo "$out" | grep -q "includedeb.*libzlib_2.0-1_amd64.deb" || fail "zlib binary not published"
+if echo "$out" | grep -q "only one source"; then fail "single-source restriction still present"; fi
+say "ok"
+
+echo "[2e] duplicate .dsc for the same source version is refused"
+cp "$MULTI/ccid_1.8.4-1.dsc" "$MULTI/ccid_1.8.4-1_copy.dsc"
+set +e; out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$MULTI"); code=$?; set -e
+if [ $code -eq 0 ]; then fail "duplicate .dsc must not be publishable"; fi
+echo "$out" | grep -q "two .dsc files" || fail "duplicate .dsc was not reported"
+rm -f "$MULTI/ccid_1.8.4-1_copy.dsc"
+say "ok"
+
 echo "[3] .dsc without Priority only warns"
 PUB2="$WORK/pub2"
 mkdir -p "$PUB2"
@@ -239,7 +263,7 @@ EOF
 CFG2="$WORK/config2.toml"
 sed -e "s|$BASE|$BASE2|g" -e 's/missing_arch = "error"/missing_arch = "warn"/' "$CFG" > "$CFG2"
 out=$(run_capture "$BIN" --no-tui --check-only --config "$CFG2") || true
-echo "$out" | grep -q "missing a .deb for architecture arm64" || fail "no missing-arm64 warning"
+echo "$out" | grep -q "no .deb for architecture arm64" || fail "no missing-arm64 warning"
 if run_capture "$BIN" --no-tui --check-only --config "$CFG2" >/dev/null; then
   fail "expected exit 2 without --ack for missing arch"
 fi

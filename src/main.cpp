@@ -38,6 +38,7 @@ struct Cli {
   bool print_cmd = false;
   bool ack = false;
   bool replace = false;
+  bool no_cache = false;
   int depth = -1;
   bool help = false;
   bool version = false;
@@ -69,6 +70,7 @@ Cli parse_cli(int argc, char** argv) {
     else if (a == "--print-cmd") c.print_cmd = true;
     else if (a == "--ack") c.ack = true;
     else if (a == "--replace") c.replace = true;
+    else if (a == "--no-cache") c.no_cache = true;
     else if (a == "--depth") {
       std::string v = next("--depth");
       try {
@@ -92,7 +94,7 @@ Cli parse_cli(int argc, char** argv) {
 
 void print_usage(std::ostream& os) {
   os << tr("cli.usage") << ": rpp-release-tool [options] [dir]\n";
-  for (int i = 1; i <= 16; ++i) os << tr("cli.help." + std::to_string(i)) << "\n";
+  for (int i = 1; i <= 17; ++i) os << tr("cli.help." + std::to_string(i)) << "\n";
 }
 
 const char* sev_mark(Severity s) {
@@ -146,7 +148,8 @@ int run_batch(const Cli& cli, const ConfigLoad& load) {
   fs::path artifacts = cli.dir.empty() ? cfg.artifacts : cli.dir;
   if (artifacts.empty()) artifacts = fs::current_path();
 
-  Artifacts art = scan_dir(artifacts, cli.depth >= 0 ? cli.depth : cfg.scan_depth);
+  Artifacts art = scan_dir(artifacts, cli.depth >= 0 ? cli.depth : cfg.scan_depth,
+                           !cli.no_cache);
   RepoConf conf = parse_repo_conf(repo_conf_path(r));
   if (r.codename.empty() && !conf.distributions.empty()) {
     r.codename = conf.distributions.front().codename;
@@ -276,7 +279,7 @@ int main(int argc, char** argv) {
     return kExitOk;
   }
   if (cli.version) {
-    std::cout << "rpp-release-tool 0.0.9\n";
+    std::cout << "rpp-release-tool 0.1.0\n";
     return kExitOk;
   }
   if (cli.show_config) {

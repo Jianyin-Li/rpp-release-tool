@@ -1,3 +1,25 @@
+rpp-release-tool (0.1.0) trixie; urgency=medium
+
+  * Group a scanned directory by package (Source + Version) instead of
+    assuming a single source package: several independent .dsc/.deb pairs may
+    be published in one run, each binary validated against its own source.
+    Two .dsc files for the same Source + Version are still refused because
+    reprepro can only import one.
+  * Validate declared binaries and architecture coverage per package group,
+    so a subset of architectures on one source no longer hides problems in
+    another.
+  * Inspect every directory that holds a .dsc for unreferenced source
+    tarballs.
+  * Cache .deb control metadata on disk (path + size + mtime, stored under
+    XDG_CACHE_HOME) so repeated scans and package-set switching do not run
+    dpkg-deb again; only control fields are kept, never package payloads.
+    Add --no-cache.
+  * Allow selecting multiple package sets in the TUI and publish them
+    together; preselected sets are all changed packages, and 'a'/'i' select
+    or clear everything.
+
+ -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Mon, 30 Nov 2026 23:10:00 +0000
+
 rpp-release-tool (0.0.9) trixie; urgency=medium
 
   * Scan artifact directories recursively (paths.scan_depth, default 3, 0 =
