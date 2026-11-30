@@ -282,11 +282,37 @@ std::vector<Command> build_commands(const Repo& repo, const fs::path& base, cons
   }
 
   if (!art.changes.empty() && !need_replace) {
-    auto v = prefix();
-    v.push_back("include");
-    v.push_back(codename);
-    v.push_back(art.changes.front().string());
-    add(std::move(v));
+    // A .changes only imports the files it lists. Release bundles such as
+    // spark-client's all.tar.gz ship a source-only *changes next to the
+    // per-architecture .debs, so anything the .changes does not reference has
+    // to be imported explicitly or it silently stays out of the repository.
+    std::set<std::string> covered;
+    for (const auto& c : art.changes) {
+      for (const auto& f : parse_dsc(c).files) covered.insert(f.name);
+    }
+    for (const auto& c : art.changes) {
+      auto v = prefix();
+      v.push_back("include");
+      v.push_back(codename);
+      v.push_back(c.string());
+      add(std::move(v));
+    }
+    for (const auto& d : art.dscs) {
+      if (covered.count(d.path.filename().string())) continue;
+      auto v = prefix();
+      v.push_back("includedsc");
+      v.push_back(codename);
+      v.push_back(d.path.string());
+      add(std::move(v));
+    }
+    for (const auto& d : art.debs) {
+      if (covered.count(d.path.filename().string())) continue;
+      auto v = prefix();
+      v.push_back("includedeb");
+      v.push_back(codename);
+      v.push_back(d.path.string());
+      add(std::move(v));
+    }
     return cmds;
   }
 

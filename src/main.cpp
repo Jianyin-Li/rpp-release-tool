@@ -267,7 +267,7 @@ int main(int argc, char** argv) {
     return kExitOk;
   }
   if (cli.version) {
-    std::cout << "rpp-release-tool 0.0.6\n";
+    std::cout << "rpp-release-tool 0.0.7\n";
     return kExitOk;
   }
   if (cli.show_config) {

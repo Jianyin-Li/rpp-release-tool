@@ -1,6 +1,6 @@
 # rpp-release-tool
 
-版本：**0.0.6**
+版本：**0.0.7**
 
 reprepro 的**发布前置闸门**：扫描产物目录 → 校验 `.deb` / `.dsc` → 预检目标仓库 → 预览变更树 → 确认 → 真正执行 reprepro → 发布后核对。
 
@@ -68,11 +68,11 @@ bash scripts/make-repo-tar.sh build-out dist
 
 输出：
 
-- `rpp-release-tool_0.0.6_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
-- `rpp-release-tool-0.0.6-linux-<arch>`：原始二进制（dh_strip 已 strip）。
-- `rpp-release-tool-0.0.6-repo.tar`：**不压缩**，包含：
+- `rpp-release-tool_0.0.7_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
+- `rpp-release-tool-0.0.7-linux-<arch>`：原始二进制（dh_strip 已 strip）。
+- `rpp-release-tool-0.0.7-repo.tar`：**不压缩**，包含：
   - 全部架构的 `.deb`
-  - `rpp-release-tool_0.0.6.dsc` + 源码 `rpp-release-tool_0.0.6.tar.xz`
+  - `rpp-release-tool_0.0.7.dsc` + 源码 `rpp-release-tool_0.0.7.tar.xz`
   - 每个架构的 `.buildinfo`
   
   解包后直接指向该目录，本工具会看到完整源码 + 两个二进制 + buildinfo，不再有 “only .deb / missing .buildinfo” 警告。
@@ -85,7 +85,7 @@ CI（`.github/workflows/ci.yml`）用 matrix 在 Debian trixie 里构建两种�
 | amd64 | `linux/amd64` |
 | arm64 | `linux/arm64`（QEMU） |
 
-每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成一个 `rpp-release-tool-0.0.6-repo.tar` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、一个 repo tar、校验和文件。
+每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成一个 `rpp-release-tool-0.0.7-repo.tar` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、一个 repo tar、校验和文件。
 
 ---
 
@@ -432,6 +432,7 @@ docker exec rpp-trixie /work/build/rpp-release-tool --no-tui --ack --config /rea
 
 - 只支持本机路径（不做远程/ssh 传输）
 - 覆盖（`*`）默认关闭，需要 `[policy].allow_replace = true`；非交互下还要 `--replace`
+- 一个目录里可以放多个源码包（来源页会按 `Source`/`Version` 分组），但**一次只能发布一个**；同时选中多个会被拒绝，避免把不同源码版本的 `.dsc` 混进同一次 `reprepro include`
 - `.asc` 签名不强制；`.buildinfo` 缺失默认只提示（CPack 可能只有 `_source.buildinfo`）
 - 不解析 `conf/overrides` 的 Priority/Section 覆盖（依赖 control 字段）
 - 未实现 `incoming/` + `processincoming` 路径（配置里保留了 `incoming` 字段）
