@@ -195,8 +195,8 @@ echo "[2d] several independent packages in one directory"
 HERE=$(cd "$(dirname "$0")" && pwd)
 MULTI="$WORK/multi"
 mkdir -p "$MULTI"
-"$HERE/make_pkg.sh" "$MULTI" 1.8.4-1 amd64 a >/dev/null
-SRCNAME=zlib "$HERE/make_pkg.sh" "$MULTI" 2.0-1 amd64 b >/dev/null
+bash "$HERE/make_pkg.sh" "$MULTI" 1.8.4-1 amd64 a >/dev/null
+SRCNAME=zlib bash "$HERE/make_pkg.sh" "$MULTI" 2.0-1 amd64 b >/dev/null
 out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$MULTI") \
   || fail "multi-package directory was rejected"
 echo "$out" | grep -q "2 .deb / 2 .dsc" || fail "did not see both source packages"
