@@ -31,7 +31,7 @@ namespace {
 
 using namespace ftxui;
 
-enum class Screen { Home, Config, Repos, Sources, Browse, Maint, Report, Diff, Confirm, Verify, Settings };
+enum class Screen { Home, Config, Repos, Sources, Browse, Maint, Report, Verify, Settings };
 enum class ReposPurpose { Upload, Maintain };
 
 struct Field {
@@ -146,6 +146,8 @@ struct App {
   std::set<std::string> collapsed;
 
   bool ack_scene = false;
+  int confirm_step = 0;  // 0 idle, 1 acknowledge, 2 retype codename, 3 ready to publish
+  bool show_ok_issues = false;
   std::string typed;
   std::string confirm_error;
 
@@ -386,6 +388,7 @@ void evaluate_art(App& a) {
   a.row_sel = std::min(a.row_sel, std::max(0, static_cast<int>(a.rows.size()) - 1));
   a.issue_scroll = 0;
   a.ack_scene = false;
+  a.confirm_step = 0;
   a.typed.clear();
   a.confirm_error.clear();
   a.published = false;
@@ -1183,13 +1186,13 @@ std::string footer_hint(App& a) {
       parts = {tr("hint.mark"), tr("hint.g_run"), tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Report:
-      parts = {tr("hint.enter_next"), tr("hint.esc"), tr("hint.help")};
-      break;
-    case Screen::Diff:
-      parts = {tr("hint.enter_next"), tr("hint.esc"), tr("hint.help")};
-      break;
-    case Screen::Confirm:
-      parts = {tr("hint.enter_run"), tr("hint.esc"), tr("hint.help")};
+      if (a.confirm_step == 2) {
+        parts = {tr("hint.type_codename"), tr("hint.esc"), tr("hint.help")};
+      } else if (a.confirm_step == 1 || a.confirm_step == 3) {
+        parts = {tr("hint.enter_run"), tr("hint.esc"), tr("hint.help")};
+      } else {
+        parts = {tr("hint.enter_next"), tr("hint.esc"), tr("hint.help")};
+      }
       break;
     case Screen::Verify:
       parts = {tr("hint.enter_done"), tr("hint.esc"), tr("hint.help")};
@@ -1572,40 +1575,81 @@ Element render_browse(App& a) {
                footer(footer_hint(a))});
 }
 
+Element render_diff_row(const DiffRow& row, bool selected);
+
 Element render_report(App& a) {
   Elements lines;
   lines.push_back(hbox({text(trf("diff.target", current_repo(a).name, a.codename, a.component)) | bold,
                         filler(),
                         text(trf("scan.files", a.art.debs.size(), a.art.dscs.size())) | dim}));
-  lines.push_back(separator());
 
-  int start = std::max(0, a.issue_scroll - kListWindow + 3);
-  start = std::min(start, std::max(0, static_cast<int>(a.issues.size()) - kListWindow));
-  for (int i = start; i < static_cast<int>(a.issues.size()) && i < start + kListWindow; ++i) {
-    const Issue& is = a.issues[static_cast<std::size_t>(i)];
+  const int blocks = count_issues(a.issues, Severity::Block);
+  const int warns = count_issues(a.issues, Severity::Warn);
+  const int oks = count_issues(a.issues, Severity::Ok);
+  Element verdict;
+  if (blocks > 0) {
+    verdict = text(trf("confirm.blocked", blocks)) | color(Color::Red) | bold;
+  } else if (warns > 0) {
+    verdict = text(trf("preview.warnings", warns)) | color(Color::Yellow) | bold;
+  } else {
+    verdict = text(tr("preview.all_ok")) | color(Color::Green) | bold;
+  }
+  lines.push_back(hbox({verdict, filler(),
+                        text(trf("preview.checks", oks, warns, blocks)) | dim}));
+
+  // Only problems are listed by default; 'i' shows the passing checks too.
+  const int kIssueLines = 6;
+  int shown = 0;
+  int hidden = 0;
+  for (const auto& is : a.issues) {
+    if (!a.show_ok_issues && is.sev == Severity::Ok) continue;
+    if (shown >= kIssueLines) {
+      ++hidden;
+      continue;
+    }
     Element icon = text(human_issue_mark(is.sev) + " ") | color(sev_color(is.sev));
     Element msg = text(is.msg);
     if (is.sev == Severity::Block) msg |= color(Color::Red);
     else if (is.sev == Severity::Warn) msg |= color(Color::Yellow);
     else msg |= dim;
     lines.push_back(hbox({icon, msg}));
+    ++shown;
+  }
+  if (shown == 0) lines.push_back(text(tr("preview.no_issues")) | dim);
+  if (hidden > 0) {
+    lines.push_back(text(trf("preview.more_issues", hidden)) | color(Color::Yellow) | dim);
   }
 
   lines.push_back(separator());
-  int blocks = count_issues(a.issues, Severity::Block);
-  int warns = count_issues(a.issues, Severity::Warn);
-  Element verdict;
-  if (blocks > 0) {
-    verdict = text(trf("confirm.blocked", blocks)) | color(Color::Red) | bold;
-  } else if (warns > 0) {
-    verdict = text(trf("diff.counts", a.diff.added, a.diff.modified, a.diff.unchanged)) |
-              color(Color::Yellow);
+  if (a.rows.empty()) {
+    lines.push_back(text(tr("diff.no_changes")) | color(Color::Yellow));
   } else {
-    verdict = text(tr("common.ok")) | color(Color::Green) | bold;
+    int start = std::max(0, a.row_sel - kListWindow + 3);
+    start = std::min(start, std::max(0, static_cast<int>(a.rows.size()) - kListWindow));
+    for (int i = start; i < static_cast<int>(a.rows.size()) && i < start + kListWindow; ++i) {
+      lines.push_back(render_diff_row(a.rows[static_cast<std::size_t>(i)], i == a.row_sel));
+    }
   }
-  lines.push_back(hbox({verdict, filler(),
-                        text(trf("diff.counts", a.diff.added, a.diff.modified, a.diff.unchanged)) | dim}));
+  lines.push_back(separator());
 
+  if (a.confirm_step == 1) {
+    for (const auto& w : a.confirm_warnings) {
+      lines.push_back(text("! " + w) | color(Color::Yellow));
+    }
+    lines.push_back(text(tr("confirm.ack_hint")) | bold);
+  } else if (a.confirm_step == 2) {
+    lines.push_back(text(trf("confirm.replace", a.diff.modified)) | color(Color::Yellow));
+    lines.push_back(text(trf("confirm.type_codename", a.codename)) | color(Color::Yellow));
+    lines.push_back(hbox({text("> "), text(a.typed) | bold | inverted}));
+  } else if (a.confirm_step == 3) {
+    for (const auto& w : a.confirm_warnings) {
+      lines.push_back(text("! " + w) | color(Color::Yellow));
+    }
+    lines.push_back(text(trf("confirm.ready", a.cmds.size())) | bold);
+  } else {
+    lines.push_back(text(tr("diff.legend")) | dim);
+  }
+  if (!a.confirm_error.empty()) lines.push_back(text(a.confirm_error) | color(Color::Red));
   if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
 
   std::string hints = footer_hint(a);
@@ -1648,65 +1692,6 @@ Element render_diff_row(const DiffRow& row, bool selected) {
   Element line = hbox(std::move(parts));
   if (selected) line |= inverted;
   return line;
-}
-
-Element render_diff(App& a) {
-  Elements lines;
-  lines.push_back(hbox({text(tr("diff.title")) | bold, filler(),
-                        text(trf("diff.counts", a.diff.added, a.diff.modified, a.diff.unchanged)) | dim}));
-  lines.push_back(text(trf("diff.target", current_repo(a).name, a.codename, a.component)) | dim);
-  lines.push_back(separator());
-
-  if (a.rows.empty()) {
-    lines.push_back(text(tr("diff.no_changes")) | color(Color::Yellow));
-  } else {
-    int start = std::max(0, a.row_sel - kListWindow + 3);
-    start = std::min(start, std::max(0, static_cast<int>(a.rows.size()) - kListWindow));
-    for (int i = start; i < static_cast<int>(a.rows.size()) && i < start + kListWindow; ++i) {
-      lines.push_back(render_diff_row(a.rows[static_cast<std::size_t>(i)], i == a.row_sel));
-    }
-  }
-  lines.push_back(separator());
-  lines.push_back(text(tr("diff.legend")) | dim);
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
-
-  std::string hints = footer_hint(a);
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex, footer(hints)});
-}
-
-Element render_confirm(App& a) {
-  Elements lines;
-  lines.push_back(text(tr("confirm.title")) | bold | color(Color::Yellow));
-  lines.push_back(separator());
-  lines.push_back(text(trf("diff.counts", a.diff.added, a.diff.modified, a.diff.unchanged)));
-  if (!a.ack_scene) {
-    for (const auto& w : a.confirm_warnings) {
-      lines.push_back(text("! " + w) | color(Color::Yellow));
-    }
-  }
-  if (a.replace_needed && a.cfg.policy.allow_replace) {
-    lines.push_back(text(trf("confirm.replace", a.diff.modified)) | color(Color::Yellow));
-  }
-  lines.push_back(separator());
-  for (std::size_t i = 0; i < a.cmds.size() && i < 8; ++i) {
-    lines.push_back(text("$ " + a.cmds[i].display) | dim);
-  }
-  if (a.cmds.size() > 8) lines.push_back(text(trf("diff.collapsed", a.cmds.size() - 8)) | dim);
-  lines.push_back(separator());
-
-  if (a.needs_ack && !a.ack_scene) {
-    lines.push_back(text(tr("confirm.ack_hint")) | bold);
-  } else if (a.replace_needed) {
-    lines.push_back(text(trf("confirm.type_codename", a.codename)) | color(Color::Yellow));
-    lines.push_back(hbox({text("> "), text(a.typed) | bold | inverted}));
-  } else {
-    lines.push_back(text(tr("confirm.publish_hint")) | bold);
-  }
-  if (!a.confirm_error.empty()) lines.push_back(text(a.confirm_error) | color(Color::Red));
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
-
-  return vbox({header(a), vbox(std::move(lines)) | border | flex,
-               footer(footer_hint(a))});
 }
 
 Element render_verify(App& a) {
@@ -1818,29 +1803,18 @@ std::pair<std::vector<HelpItem>, std::vector<HelpItem>> help_items(App& a) {
               {"esc", tr("help.back")}};
       break;
     case Screen::Report:
-      page = {{"↑/↓", tr("help.scroll")},
-              {"enter", tr("help.enter")},
-              {"o", tr("help.reselect")},
-              {"r", tr("help.rescan")},
-              {"p", tr("help.copy")},
-              {"esc", tr("help.back")}};
-      break;
-    case Screen::Diff:
-      page = {{"↑/↓", tr("help.move")},
-              {"o", tr("help.reselect")},
-              {"space", tr("help.fold")},
-              {"u", tr("help.unchanged")},
-              {"p", tr("help.copy")},
-              {"enter", tr("help.enter")},
-              {"esc", tr("help.back")}};
-      break;
-    case Screen::Confirm:
-      if (a.needs_ack && !a.ack_scene) {
-        page = {{"y/enter", tr("help.ack")}, {"esc", tr("help.back")}};
-      } else if (a.replace_needed) {
+      if (a.confirm_step == 2) {
         page = {{"type", tr("help.type")}, {"esc", tr("help.back")}};
+      } else if (a.confirm_step == 1 || a.confirm_step == 3) {
+        page = {{"y/enter", tr("help.publish")}, {"esc", tr("help.back")}};
       } else {
-        page = {{"y / enter", tr("help.publish")}, {"esc", tr("help.back")}};
+        page = {{"↑/↓", tr("help.move")},
+                {"enter", tr("help.enter")},
+                {"space", tr("help.fold")},
+                {"i", tr("help.show_checks")},
+                {"o", tr("help.reselect")},
+                {"p", tr("help.copy")},
+                {"esc", tr("help.back")}};
       }
       break;
     case Screen::Verify:
@@ -1924,10 +1898,6 @@ Element render_screen(App& a) {
       return render_maint(a);
     case Screen::Report:
       return render_report(a);
-    case Screen::Diff:
-      return render_diff(a);
-    case Screen::Confirm:
-      return render_confirm(a);
     case Screen::Verify:
       return render_verify(a);
   }
@@ -2335,9 +2305,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
   // While the user retypes the codename to confirm a replacing publish, plain
   // letters must reach the text input (codenames like "sid" or "buster" would
   // otherwise trigger the global single-key shortcuts below).
-  const bool typing_codename =
-      a.screen == Screen::Confirm && a.replace_needed &&
-      (!a.needs_ack || a.ack_scene);
+  const bool typing_codename = a.screen == Screen::Report && a.confirm_step == 2;
 
   // In the directory browser, printable letters are a jump-to-prefix filter,
   // so they must not trigger the global shortcuts either.
@@ -2381,7 +2349,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
     return true;
   }
   if (!typing_codename && !browse_typing && e == Event::Character('o') &&
-      (a.screen == Screen::Report || a.screen == Screen::Diff)) {
+      a.screen == Screen::Report) {
     open_sources(a);
     return true;
   }
@@ -2691,48 +2659,47 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
       return false;
     }
     case Screen::Report: {
-      if (e == Event::ArrowUp) {
-        a.issue_scroll = std::max(0, a.issue_scroll - 1);
-        return true;
-      }
-      if (e == Event::ArrowDown) {
-        a.issue_scroll = std::min(std::max(0, static_cast<int>(a.issues.size()) - 1),
-                                  a.issue_scroll + 1);
-        return true;
-      }
-      if (e == Event::Character('r')) {
-        rescan(a);
-        return true;
-      }
-      if (e == Event::Return) {
-        if (a.blocked) {
-          a.toast = tr("confirm.blocked");
-        } else {
-          a.screen = Screen::Diff;
-          a.row_sel = 0;
+      // Retyping the codename for a replacing publish swallows every key so
+      // codenames like "sid" never trigger a shortcut.
+      if (a.confirm_step == 2) {
+        if (e == Event::Escape) {
+          a.confirm_step = 0;
+          a.typed.clear();
+          a.confirm_error.clear();
+          return true;
         }
-        return true;
+        if (e == Event::Backspace) {
+          pop_utf8(a.typed);
+          return true;
+        }
+        if (e == Event::Return) {
+          if (a.typed != a.codename) {
+            a.confirm_error = trf("confirm.type_codename", a.codename);
+            return true;
+          }
+          a.confirm_step = 0;
+          execute_publish(a, scr);
+          return true;
+        }
+        if (e.is_character()) {
+          for (char c : e.character()) {
+            if (static_cast<unsigned char>(c) >= 0x20 && c != 0x7f) a.typed.push_back(c);
+          }
+          return true;
+        }
+        return false;
       }
-      if (e == Event::Character('p')) {
-        std::string all;
-        for (const auto& c : a.cmds) all += c.display + "\n";
-        auto tool = copy_to_clipboard(all);
-        a.toast = tool.empty() ? tr("common.na") : tool;
-        return true;
-      }
-      if (e == Event::Escape) {
-        a.screen = Screen::Sources;
-        return true;
-      }
-      return false;
-    }
-    case Screen::Diff: {
+
       if (e == Event::ArrowUp) {
         a.row_sel = std::max(0, a.row_sel - 1);
         return true;
       }
       if (e == Event::ArrowDown) {
         a.row_sel = std::min(std::max(0, static_cast<int>(a.rows.size()) - 1), a.row_sel + 1);
+        return true;
+      }
+      if (e == Event::Character('i')) {
+        a.show_ok_issues = !a.show_ok_issues;
         return true;
       }
       if (e == Event::Character('u')) {
@@ -2747,7 +2714,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
       }
       if (e == Event::Character(' ')) {
         if (a.row_sel >= 0 && a.row_sel < static_cast<int>(a.rows.size())) {
-          // rebuild the path of the selected node by walking the tree
+          // Rebuild the path of the selected node by walking the tree.
           std::vector<std::string> path;
           const ChangeNode* target = a.rows[static_cast<std::size_t>(a.row_sel)].node;
           if (target) {
@@ -2791,67 +2758,59 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         a.toast = tool.empty() ? tr("common.na") : tool;
         return true;
       }
+      if (e == Event::Character('r')) {
+        a.confirm_step = 0;
+        rescan(a);
+        return true;
+      }
       if (e == Event::Escape) {
-        a.screen = Screen::Report;
+        if (a.confirm_step != 0) {
+          a.confirm_step = 0;
+          a.typed.clear();
+          a.confirm_error.clear();
+          return true;
+        }
+        a.screen = Screen::Sources;
         return true;
       }
-      if (e == Event::Return) {
-        if (a.blocked) {
-          a.toast = tr("confirm.blocked");
-          return true;
-        }
-        if (!a.diff.has_changes()) {
-          a.toast = tr("diff.no_changes");
-          return true;
-        }
-        a.screen = Screen::Confirm;
-        a.typed.clear();
-        a.confirm_error.clear();
+
+      const bool confirm_key = e == Event::Return || e == Event::Character('y') ||
+                               e == Event::Character('Y');
+      if (!confirm_key) return false;
+      if (e == Event::Character('Y')) return false;
+
+      if (a.confirm_step == 1) {
+        a.ack_scene = true;
+        a.confirm_step = a.replace_needed ? 2 : 3;
         return true;
       }
-      return false;
-    }
-    case Screen::Confirm: {
-      if (e == Event::Escape) {
-        a.screen = Screen::Diff;
-        return true;
-      }
-      if (a.needs_ack && !a.ack_scene) {
-        if (e == Event::Character('y') || e == Event::Return) {
-          a.ack_scene = true;
-          return true;
-        }
-        return false;
-      }
-      if (a.replace_needed) {
-        if (e == Event::Backspace) {
-          pop_utf8(a.typed);
-          return true;
-        }
-        if (e.is_character()) {
-          // Ignore control characters (Delete, Tab, ...) instead of
-          // appending them to the codename.
-          for (char c : e.character()) {
-            if (static_cast<unsigned char>(c) >= 0x20 && c != 0x7f) a.typed.push_back(c);
-          }
-          return true;
-        }
-        if (e == Event::Return) {
-          if (a.typed != a.codename) {
-            a.confirm_error = trf("confirm.type_codename", a.codename);
-            return true;
-          }
-          execute_publish(a, scr);
-          return true;
-        }
-        return false;
-      }
-      if (e == Event::Character('y') || e == Event::Character('Y') ||
-          e == Event::Return) {
+      if (a.confirm_step == 3) {
+        a.confirm_step = 0;
         execute_publish(a, scr);
         return true;
       }
-      return false;
+      if (e != Event::Return) return false;  // 'y' only means something in a step
+
+      // Enter starts the confirmation flow; it does not publish by itself.
+      if (a.blocked) {
+        a.toast = tr("confirm.blocked");
+        return true;
+      }
+      if (!a.diff.has_changes()) {
+        a.toast = tr("diff.no_changes");
+        return true;
+      }
+      a.confirm_error.clear();
+      a.toast.clear();
+      if (a.needs_ack && !a.ack_scene) {
+        a.confirm_step = 1;
+      } else if (a.replace_needed) {
+        a.typed.clear();
+        a.confirm_step = 2;
+      } else {
+        a.confirm_step = 3;
+      }
+      return true;
     }
     case Screen::Verify: {
       if (e == Event::Return) {
@@ -2861,7 +2820,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         return true;
       }
       if (e == Event::Escape) {
-        a.screen = a.published ? Screen::Diff : Screen::Report;
+        a.screen = Screen::Report;
         return true;
       }
       if (e == Event::Character('r')) {
