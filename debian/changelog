@@ -1,3 +1,14 @@
+rpp-release-tool (0.0.7) trixie; urgency=medium
+
+  * Publish one source package at a time: selecting a set in the Sources
+    screen clears the other selections, and staging refuses to run unless
+    exactly one set is selected. This stops a mixed directory from producing
+    a single reprepro include with several .dsc versions.
+  * Pre-select only the first set that actually changes something instead of
+    every new/upgraded set.
+
+ -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Mon, 30 Nov 2026 13:10:00 +0000
+
 rpp-release-tool (0.0.6) trixie; urgency=medium
 
   * Check .changes Distribution against the target codename using the Debian

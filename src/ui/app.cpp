@@ -539,8 +539,14 @@ void reload_sources(App& a) {
     a.set_status[i] = classify_set(st, a.source_art, a.package_sets[i], selection_archs(a),
                                    &repo_ver);
     a.set_repo_ver[i] = repo_ver;
-    // Aptitude-like default: pre-mark only what actually does something.
-    a.set_selected[i] = a.set_status[i] == SetStatus::Upgrade || a.set_status[i] == SetStatus::New;
+  }
+  // Only one set can be published at a time; pre-select the first one that
+  // actually changes something.
+  for (std::size_t i = 0; i < a.package_sets.size(); ++i) {
+    if (a.set_status[i] == SetStatus::Upgrade || a.set_status[i] == SetStatus::New) {
+      a.set_selected[i] = true;
+      break;
+    }
   }
   rebuild_src_rows(a);
   if (!a.source_art.changes.empty()) a.source_note = tr("sources.changes_note");
@@ -623,8 +629,21 @@ void choose_dir(App& a, const fs::path& dir) {
   a.toast = tr("browse.chosen");
 }
 
+// One source package at a time: a mixed upload would make reprepro reject the
+// .changes, so selecting a set clears every other selection.
+void select_only(App& a, std::size_t idx, bool on) {
+  std::fill(a.set_selected.begin(), a.set_selected.end(), false);
+  if (on && idx < a.set_selected.size()) a.set_selected[idx] = true;
+}
+
 // Take an immutable snapshot of the selected sets and continue with it.
 void stage_selection(App& a) {
+  const int selected = static_cast<int>(
+      std::count(a.set_selected.begin(), a.set_selected.end(), true));
+  if (selected != 1) {
+    a.source_note = tr("sources.select_one");
+    return;
+  }
   Artifacts sel = select_artifacts(a.source_art, a.package_sets, a.set_selected);
   if (sel.debs.empty() && sel.dscs.empty()) {
     a.source_note = tr("stage.nothing");
@@ -2533,7 +2552,7 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
           rebuild_src_rows(a);
         } else if (row.set >= 0 && row.set < static_cast<int>(a.set_selected.size())) {
           auto idx = static_cast<std::size_t>(row.set);
-          a.set_selected[idx] = !a.set_selected[idx];
+          select_only(a, idx, !a.set_selected[idx]);
         }
         return true;
       }
@@ -2542,11 +2561,13 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         const SrcRow& row = a.src_rows[static_cast<std::size_t>(a.src_sel)];
         if (row.type == SrcRow::Type::Set) {
           if (row.set >= 0 && row.set < static_cast<int>(a.set_selected.size()))
-            a.set_selected[static_cast<std::size_t>(row.set)] = on;
+            select_only(a, static_cast<std::size_t>(row.set), on);
         } else {
           for (std::size_t i = 0; i < a.package_sets.size(); ++i) {
-            if (static_cast<int>(a.set_status[i]) == row.group)
-              a.set_selected[i] = on;
+            if (static_cast<int>(a.set_status[i]) == row.group) {
+              select_only(a, i, on);
+              break;
+            }
           }
         }
       };
@@ -2565,10 +2586,11 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         return true;
       }
       if (e == Event::Character('a') || e == Event::Character('i')) {
-        bool all_on = std::all_of(a.set_selected.begin(), a.set_selected.end(),
-                                  [](bool v) { return v; });
         for (std::size_t i = 0; i < a.set_selected.size(); ++i) {
-          a.set_selected[i] = e == Event::Character('a') ? true : !all_on;
+          if (a.set_status[i] == SetStatus::Upgrade || a.set_status[i] == SetStatus::New) {
+            select_only(a, i, true);
+            break;
+          }
         }
         return true;
       }

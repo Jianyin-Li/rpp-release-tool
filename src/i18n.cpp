@@ -142,7 +142,8 @@ constexpr Ent kTable[] = {
     // ---- local package set picker ----
     {"sources.title", "选择本地包集", "Select local package sets"},
     {"sources.dir", "产物目录", "artifact directory"},
-    {"sources.hint", "[+/-] 标记或取消，[enter] 展开/标记，[g] 预览并继续", "[+/-] mark/unmark, [enter] expand/mark, [g] preview and continue"},
+    {"sources.hint", "[enter] 选择源码包（一次一个），[g] 预览并继续", "[enter] select one source package, [g] preview and continue"},
+    {"sources.select_one", "一次只能发布一个源码包，请只选中一个", "select exactly one source package to publish"},
     {"sources.count", "已选 {}/{} 个包集", "{}/{} package set(s) selected"},
     {"sources.files", "{} 个 .dsc / {} 个 .deb", "{} .dsc / {} .deb"},
     {"sources.empty", "该目录没有可发布的 .deb / .dsc", "no publishable .deb / .dsc in this directory"},
@@ -157,7 +158,6 @@ constexpr Ent kTable[] = {
     {"sources.browse", "[d] 选择目录", "[d] choose directory"},
     {"sources.staged", "已暂存到 {}", "staged to {}"},
     {"sources.archs", "架构", "architectures"},
-    {"sources.select_all", "[a] 全选", "[a] select all"},
     {"sources.invert", "[i] 反选", "[i] invert"},
     {"sources.group.update", "可更新", "upgradable"},
     {"sources.group.new", "新增", "new"},
