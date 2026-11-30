@@ -161,6 +161,9 @@ set +e; out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG" "$PU
 if [ $code -ne 0 ]; then echo "$out" | sed 's/^/    /'; fail "expected exit 0, got $code"; fi
 echo "$out" | grep -q "Distribution" || fail "missing Distribution warning"
 echo "$out" | grep -q -- "--ignore=wrongdistribution" || fail "missing wrongdistribution ignore"
+# The .changes lists no files, so the .deb and .dsc must be imported separately.
+echo "$out" | grep -q "includedeb" || fail "binary not imported outside the .changes"
+echo "$out" | grep -q "includedsc" || fail "source not imported outside the .changes"
 say "ok"
 
 echo "[3] .dsc without Priority only warns"

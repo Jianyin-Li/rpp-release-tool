@@ -6,6 +6,10 @@ rpp-release-tool (0.0.7) trixie; urgency=medium
     a single reprepro include with several .dsc versions.
   * Pre-select only the first set that actually changes something instead of
     every new/upgraded set.
+  * A .changes only imports the files it lists. After `include`, import any
+    .dsc / .deb in the upload directory that the .changes does not reference
+    (spark-client's all.tar.gz ships a source-only changes next to the
+    per-architecture debs).
 
  -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Mon, 30 Nov 2026 13:10:00 +0000
 
