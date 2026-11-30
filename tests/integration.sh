@@ -263,7 +263,7 @@ EOF
 CFG2="$WORK/config2.toml"
 sed -e "s|$BASE|$BASE2|g" -e 's/missing_arch = "error"/missing_arch = "warn"/' "$CFG" > "$CFG2"
 out=$(run_capture "$BIN" --no-tui --check-only --config "$CFG2") || true
-echo "$out" | grep -q "missing a .deb for architecture arm64" || fail "no missing-arm64 warning"
+echo "$out" | grep -q "no .deb for architecture arm64" || fail "no missing-arm64 warning"
 if run_capture "$BIN" --no-tui --check-only --config "$CFG2" >/dev/null; then
   fail "expected exit 2 without --ack for missing arch"
 fi
