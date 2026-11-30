@@ -82,6 +82,7 @@ constexpr Ent kTable[] = {
     {"field.architectures", "目标架构 (空格分隔)", "target architectures (space separated)"},
     {"field.incoming", "incoming 目录 (可选)", "incoming directory (optional)"},
     {"field.artifacts", "产物目录", "artifacts directory"},
+    {"field.scan_depth", "扫描深度（0 不限，1 只看顶层）", "scan depth (0 unlimited, 1 top level only)"},
     {"field.detail", "详细程度", "detail level"},
     {"field.unchanged_fold", "未变更折叠阈值 (-1 不折叠, 0 不显示)", "unchanged fold threshold (-1 never, 0 hide)"},
     {"field.show_unchanged", "默认显示未变更项", "show unchanged entries by default"},
@@ -241,6 +242,8 @@ constexpr Ent kTable[] = {
     // ---- staging snapshot ----
     {"stage.nothing", "没有选中任何文件", "nothing selected"},
     {"stage.copy_failed", "暂存失败 {} -> {}: {}", "staging failed {} -> {}: {}"},
+    {"stage.duplicate", "暂存目录里文件名冲突: {}（{} 与 {}）",
+     "duplicate file name in the stage: {} ({} and {})"},
     {"stage.mkdir_failed", "无法创建暂存目录 {}: {}", "cannot create staging directory {}: {}"},
     {"stage.missing", "暂存前源文件已消失: {}", "source file disappeared before staging: {}"},
     {"stage.size_mismatch", "暂存副本大小不一致: {}", "staged copy size mismatch: {}"},
@@ -443,6 +446,7 @@ constexpr Ent kTable[] = {
     {"cli.help.13", "  --version            版本号", "  --version            version"},
     {"cli.help.14", "退出码: 0 成功, 1 阻塞, 2 需确认, 3 配置错误, 4 用法, 5 执行失败, 6 核对失败", "exit: 0 ok, 1 blocked, 2 needs ack, 3 config, 4 usage, 5 exec, 6 verify"},
     {"cli.help.15", "  --replace            允许覆盖同版本（remove + include）", "  --replace            allow replacing an existing version (remove + include)"},
+    {"cli.help.16", "  --depth <n>          子目录扫描深度（0 不限，默认取配置 3）", "  --depth <n>          subdirectory scan depth (0 unlimited, default from config: 3)"},
     {"cli.replace_hint", "同版本已存在，非交互发布需显式加 --replace（并配合 --ack）。", "The same version already exists; non-interactive publishing requires --replace (with --ack)."},
 
     {"err.bad_value", "{} 的值不合法: {}", "invalid value for {}: {}"},

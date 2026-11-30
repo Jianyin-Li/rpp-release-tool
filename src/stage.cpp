@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <map>
 #include <set>
 #include <sstream>
 #include <vector>
@@ -92,12 +93,23 @@ StageResult stage_artifacts(const Artifacts& art, const fs::path& root) {
   std::vector<fs::path> files;
   std::set<std::string> seen;
 
-  // A .changes upload is all-or-nothing: stage every regular file in the
-  // directory, since `reprepro include` resolves relative paths itself.
+  // A .changes upload is all-or-nothing: stage every regular file from the
+  // directories that contain any of the upload's artifacts, since `reprepro
+  // include` resolves the listed files itself.  Recursive scans may have the
+  // .changes, .dsc and per-extension .debs in different subdirectories, so the
+  // snapshot is flattened into one directory.
   if (!art.changes.empty()) {
+    std::set<fs::path> dirs;
+    for (const auto& d : art.dscs) dirs.insert(d.path.parent_path());
+    for (const auto& d : art.debs) dirs.insert(d.path.parent_path());
+    for (const auto& p : art.changes) dirs.insert(p.parent_path());
+    for (const auto& p : art.buildinfos) dirs.insert(p.parent_path());
+    for (const auto& p : art.detached_sigs) dirs.insert(p.parent_path());
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(art.dir, fs::directory_options::skip_permission_denied, ec)) {
-      if (e.is_regular_file(ec)) add_file(files, seen, e.path());
+    for (const auto& d : dirs) {
+      for (auto& e : fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec)) {
+        if (e.is_regular_file(ec)) add_file(files, seen, e.path());
+      }
     }
   } else {
     for (const auto& d : art.dscs) {
@@ -117,6 +129,16 @@ StageResult stage_artifacts(const Artifacts& art, const fs::path& root) {
   if (files.empty()) {
     r.error = tr("stage.nothing");
     return r;
+  }
+  // Flattening must not silently overwrite one artifact with another.
+  std::map<std::string, fs::path> by_name;
+  for (const auto& p : files) {
+    auto name = p.filename().string();
+    auto [it, inserted] = by_name.emplace(name, p);
+    if (!inserted && it->second != p) {
+      r.error = trf("stage.duplicate", name, it->second.string(), p.string());
+      return r;
+    }
   }
   for (const auto& p : files) {
     std::error_code ec;
