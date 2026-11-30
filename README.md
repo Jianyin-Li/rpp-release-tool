@@ -1,6 +1,6 @@
 # rpp-release-tool
 
-版本：**0.1.0**
+版本：**0.2.0**
 
 reprepro 的**发布前置闸门**：扫描产物目录（默认向下 3 级，可识别按扩展名分目录的发布包；扫描结果按 `Source`/`Version` 自动归类成多个包） → 校验 `.deb` / `.dsc` → 预检目标仓库 → 预览变更树 → 确认 → 真正执行 reprepro → 发布后核对。
 
@@ -70,12 +70,12 @@ bash scripts/make-repo-tar.sh build-out dist
 
 输出：
 
-- `rpp-release-tool_0.1.0_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
-- `rpp-release-tool-0.1.0-linux-<arch>`：原始二进制（dh_strip 已 strip）。
-- `rpp-release-tool_0.1.0_all.tar.gz`：**推荐下载**，包含下面 repo tar 的全部内容 + `SHA256SUMS`，一个包同时用于安装和 reprepro 导入。
-- `rpp-release-tool-0.1.0-repo.tar`：**不压缩**，包含：
+- `rpp-release-tool_0.2.0_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
+- `rpp-release-tool-0.2.0-linux-<arch>`：原始二进制（dh_strip 已 strip）。
+- `rpp-release-tool_0.2.0_all.tar.gz`：**推荐下载**，包含下面 repo tar 的全部内容 + `SHA256SUMS`，一个包同时用于安装和 reprepro 导入。
+- `rpp-release-tool-0.2.0-repo.tar`：**不压缩**，包含：
   - 全部架构的 `.deb`
-  - `rpp-release-tool_0.1.0.dsc` + 源码 `rpp-release-tool_0.1.0.tar.xz`
+  - `rpp-release-tool_0.2.0.dsc` + 源码 `rpp-release-tool_0.2.0.tar.xz`
   - 每个架构的 `.buildinfo`
   
   解包后直接指向该目录，本工具会看到完整源码 + 两个二进制 + buildinfo，不再有 “only .deb / missing .buildinfo” 警告。
@@ -88,7 +88,7 @@ CI（`.github/workflows/ci.yml`）用 matrix 在 Debian trixie 里构建两种�
 | amd64 | `linux/amd64` |
 | arm64 | `linux/arm64`（QEMU） |
 
-每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成 `rpp-release-tool-0.1.0-repo.tar`、`rpp-release-tool_0.1.0_all.tar.gz` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、repo tar、all tar、校验和文件。
+每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成 `rpp-release-tool-0.2.0-repo.tar`、`rpp-release-tool_0.2.0_all.tar.gz` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、repo tar、all tar、校验和文件。
 
 ---
 
@@ -196,13 +196,13 @@ rpp-release-tool /tmp/pub/ccid
 
 - `↑/↓` 选择，`enter` 进入，也可以直接按 `1`~`3`。
 - “设置”打开统一设置页，默认在仓库标签；用 `tab` 切到路径、策略、界面。
-- 选“上传/更新包”后进入目标仓库树，选 component → 选择本地包集 → 预览 → 确认。
+- 选“上传/更新包”后进入目标仓库树，选 component → 选择本地包集 → 预览（检查 + 变更树 + 确认同屏）→ 执行。
 - 选“管理已发布包”后进入同一个仓库树，选 component 后进入**仓库维护**页。
 
 **统一操作约定**（底栏常驻显示当前页最常用的 3~4 个键，不用再反复按 `?`）：
 
 - `Esc`：返回上一级 / 取消，**永远不退出程序**（根页面无操作）。
-- `Enter`：进入或激活当前项；结果页（发布后核对）按 `Enter` 表示“完成”，回到主页。
+- `Enter`：进入或激活当前项。预览页第一次按 `Enter` 进入确认态（底部提示），再按 `y`/`Enter` 才真正执行；结果页按 `Enter` 表示“完成”，回到主页。
 - `g`：执行当前流程（包集页生成快照并预览，维护页预览并执行删除）。
 - `q`：退出程序（仍会弹确认）；`?`：完整快捷键帮助。
 - `+` / `-`：标记 / 取消标记（包集页、维护页）；
@@ -214,7 +214,7 @@ rpp-release-tool /tmp/pub/ccid
 | `enter` | 继续 / 展开分组 / 切换标记 |
 | `+` / `-` | 标记 / 取消标记（包集页、维护页） |
 | `g` | 预览并继续（包集页）/ 预览并执行（维护页） |
-| `y` / `enter` | 在确认页真正执行 reprepro |
+| `y` / `enter` | 预览页进入确认态后执行 reprepro |
 | `空格` | 折叠/展开树节点；设置页里切换选项 |
 | `u` | 显示/隐藏未变更项 |
 | `p` | 复制 reprepro 命令 |
@@ -223,13 +223,25 @@ rpp-release-tool /tmp/pub/ccid
 | `s` | 设置页（仓库 / 路径 / 策略 / 界面） |
 | `l` | 中英切换 |
 | `?` | 快捷键浮层（只列当前页 + 全局） |
-| `o` | 重新选择本地包集（报告 / 变更页） |
+| `o` | 重新选择本地包集（预览页） |
+| `i` | 预览页显示 / 隐藏全部检查（默认只列问题） |
 | `d` | 在包集页切换产物目录 |
 | `a` / `i` | 包集页全选 / 反选 |
 | `v` | 查看仓库详情（仓库页）/ 包集详情（包集页） |
 | `esc` | 返回 / 取消 |
 | `q` | 退出（弹窗：是 / 否 / 保存状态缓存并退出） |
 | `ctrl+s` | 保存配置（设置页内同样生效，不会退出） |
+
+#### 预览页（检查 + 变更 + 确认）
+
+选定包集后进入一个页面，从上到下是：
+
+1. **结论行**：`检查通过` / `N 条提示` / `N 项阻塞`
+2. **问题列表**：默认只显示阻塞和提示，`i` 展开全部通过项
+3. **变更树**：`↑/↓` 移动，`空格` 折叠，`u` 显示未变更
+4. **确认提示**：`enter` 进入确认态，底部显示 `[y] 发布  [esc] 取消`；需要覆盖时在同一页输入 codename
+
+即原来的「报告页 → 差异页 → 确认页」三屏合成一屏，`enter` 固定表示“下一步/确认”。
 
 #### 选择本地包（集）
 
@@ -251,9 +263,9 @@ rpp-release-tool /tmp/pub/ccid
 - 底栏会显示 `待发布: N 个包集`。
 - `d` 打开目录浏览器：列表第一行是“✓ 使用当前目录”，`enter` 直接选中它（或按 `空格`）；其余行 `enter` 进入目录，`←` 返回上级。目录行会显示其中的 `.deb`/`.dsc`/`.changes` 数量。
 - 目录浏览器里直接输入字母即可**按前缀跳转**（大小写不敏感），继续输入会不断收窄；`退格` 删除字符，`esc` 清除筛选（再按一次返回）。筛选状态会显示在顶部，`ctrl+r` 重新读取当前目录。
-- 回车后立即把选中的文件**快照**到 `~/.cache/rpp-release-tool/stage/run-<pid>-<stamp>/`：优先用 reflink（写时复制），不支持时普通复制。之后校验、diff、确认页和 reprepro 全部使用快照路径，源目录删改都不影响本次发布；正常退出时自动清理，崩溃/被杀留下的快照会在下次暂存时清理（仅删除 7 天前的）。可用 `RPP_RELEASE_STAGE` 指定别的暂存根目录。
+- 回车后立即把选中的文件**快照**到 `~/.cache/rpp-release-tool/stage/run-<pid>-<stamp>/`：优先用 reflink（写时复制），不支持时普通复制。之后校验、diff、预览页和 reprepro 全部使用快照路径，源目录删改都不影响本次发布；正常退出时自动清理，崩溃/被杀留下的快照会在下次暂存时清理（仅删除 7 天前的）。可用 `RPP_RELEASE_STAGE` 指定别的暂存根目录。
 - 目录里有 `.changes` 时只能整体发布（按 `include` 语义），列表会显示为“整个上传（含 .changes）”。
-- 报告页/变更页按 `o` 可重新进入本页换目录或换包集。
+- 预览页按 `o` 可重新进入本页换目录或换包集。
 
 > 没有采用“另开 shell + alias 标记 + 硬链接”的方案：alias 只在交互 shell 生效、状态文件要自己维护；硬链接跨文件系统会失败，也挡不住原地改写/截断；而且真正的危险窗口是“预览后到 reprepro 读取前”，在 shell 退出时才做链接并不能消除它。快照在选中时立刻完成，之后所有步骤都只读快照，窗口为零。
 
