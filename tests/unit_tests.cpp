@@ -564,7 +564,8 @@ static void test_overrides() {
   CHECK(ov.at("libccid").section == "libs");
   CHECK(ov.count("zlib") == 1 && ov.at("zlib").section.empty());
   CHECK(!error.empty());
-  CHECK(error.find("malformed") != std::string::npos);
+  CHECK(error.find("overrides") != std::string::npos);
+  CHECK(error.find("5") != std::string::npos);  // the malformed line number
 
   // A clean file reports no error.
   write_file(dir / "conf/overrides", "libccid optional libs\n");
