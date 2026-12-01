@@ -281,8 +281,20 @@ std::vector<Issue> run_checks(const CheckInput& in) {
                    trf("check.deb.arch", d.path.filename().string(), d.arch), {}, d.path});
     }
     if (d.priority.empty()) {
-      r.push_back({Severity::Block, "deb.no_priority",
-                   trf("check.deb.no_priority", d.path.filename().string()), {}, d.path});
+      const OverrideEntry* ov = nullptr;
+      if (in.overrides != nullptr) {
+        auto it = in.overrides->find(d.package);
+        if (it != in.overrides->end() && !it->second.priority.empty()) ov = &it->second;
+      }
+      if (ov != nullptr) {
+        r.push_back({Severity::Ok, "deb.priority_override",
+                     trf("check.deb.priority_override", d.path.filename().string(),
+                         ov->priority),
+                     {}, d.path});
+      } else {
+        r.push_back({Severity::Block, "deb.no_priority",
+                     trf("check.deb.no_priority", d.path.filename().string()), {}, d.path});
+      }
     }
     if (d.arch == "all") {
       r.push_back({Severity::Ok, "deb.all", trf("check.deb.all", d.package), {}, d.path});

@@ -19,6 +19,7 @@
 #include "diff.hpp"
 #include "exec.hpp"
 #include "i18n.hpp"
+#include "overrides.hpp"
 #include "publish.hpp"
 #include "repo_state.hpp"
 #include "reprepro_conf.hpp"
@@ -332,11 +333,22 @@ void evaluate_art(App& a) {
   ensure_selection(a);
   Repo& r = current_repo(a);
 
+  // The repository's conf/overrides may supply Priority/Section for packages
+  // whose control file leaves them out; read it before checking.
+  const fs::path base = effective_base(r, a.conf);
+  std::string override_error;
+  Overrides overrides = load_overrides(base, &override_error);
+
   CheckInput ci;
   ci.art = &a.art;
   ci.policy = &a.cfg.policy;
+  ci.overrides = &overrides;
   ci.target_archs = selection_archs(a);
   a.issues = run_checks(ci);
+  if (!override_error.empty()) {
+    a.issues.push_back({Severity::Warn, "overrides.malformed", override_error, {},
+                        overrides_path(base)});
+  }
 
   PreflightInput pi;
   // The selected codename/component may be derived from conf/distributions
@@ -367,7 +379,6 @@ void evaluate_art(App& a) {
   }
   a.needs_ack = !a.confirm_warnings.empty();
 
-  fs::path base = effective_base(r, a.conf);
   std::vector<std::string> archs = selection_archs(a);
   RepoState st = load_repo_state(base, a.codename, a.component, archs);
 

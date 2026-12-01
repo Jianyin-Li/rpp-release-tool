@@ -129,6 +129,27 @@ echo "$out" | grep -q "checksum ok" || fail "no checksum line"
 echo "$out" | grep -q "ccid" || fail "missing source package"
 say "ok"
 
+echo "[1b] .deb without Priority: blocked, unless conf/overrides supplies it"
+NOPRIO="$WORK/noprio"
+mkdir -p "$NOPRIO"
+dpkg-deb -R "$PUB/libccid_1.8.4-1_amd64.deb" "$WORK/unpack" >/dev/null
+sed -i '/^Priority:/d' "$WORK/unpack/DEBIAN/control"
+dpkg-deb --build "$WORK/unpack" "$NOPRIO/libccid_1.8.4-1_amd64.deb" >/dev/null
+set +e; out=$(run_capture "$BIN" --no-tui --check-only --ack --config "$CFG" "$NOPRIO"); code=$?; set -e
+if [ $code -eq 0 ]; then echo "$out" | sed 's/^/    /'; fail "missing Priority must block without overrides"; fi
+echo "$out" | grep -q "No priority given" || fail "missing Priority message"
+printf 'libccid optional libs\n' > "$BASE/conf/overrides"
+set +e; out=$(run_capture "$BIN" --no-tui --check-only --ack --config "$CFG" "$NOPRIO"); code=$?; set -e
+if [ $code -ne 0 ]; then echo "$out" | sed 's/^/    /'; fail "overrides must unblock the package"; fi
+echo "$out" | grep -q "conf/overrides" || fail "missing override note"
+# A broken overrides line only warns.
+printf 'libccid optional libs\nbroken\n' > "$BASE/conf/overrides"
+set +e; out=$(run_capture "$BIN" --no-tui --check-only --ack --config "$CFG" "$NOPRIO"); code=$?; set -e
+if [ $code -ne 0 ]; then echo "$out" | sed 's/^/    /'; fail "malformed overrides must only warn"; fi
+echo "$out" | grep -q "not <package>" || fail "missing malformed overrides warning"
+rm -f "$BASE/conf/overrides"
+say "ok"
+
 echo "[2] print commands"
 out=$(run_capture "$BIN" --no-tui --print-cmd --ack --config "$CFG") || fail "expected exit 0"
 echo "$out" | grep -q "includedsc" || fail "missing includedsc"

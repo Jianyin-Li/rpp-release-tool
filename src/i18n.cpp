@@ -262,6 +262,8 @@ constexpr Ent kTable[] = {
 
     {"check.deb.declared_missing", "{} 在 .dsc 的 Binary 里，但没有对应的 .deb", "{} is listed in the .dsc Binary field but no matching .deb is present"},
     {"check.deb.no_priority", "{} 缺 Priority → reprepro 会 'No priority given, skipping'", "{} has no Priority -> reprepro prints 'No priority given, skipping'"},
+    {"check.deb.priority_override", "{} 的 Priority 由 conf/overrides 提供（{}）", "{} takes its Priority from conf/overrides ({})"},
+    {"override.malformed", "{} 第 {} 行不是 <包名> <优先级> <区块>，已跳过", "{} line {} is not <package> <priority> <section>; skipped"},
     {"check.dsc.no_priority", ".dsc 缺 Priority（原生源码包常见；reprepro 可正常处理）", ".dsc has no Priority (normal for native source packages; reprepro handles it)"},
     {"check.dsc.no_version", ".dsc 缺 Version 字段", ".dsc has no Version field"},
     {"check.dsc.no_source", ".dsc 缺 Source 字段", ".dsc has no Source field"},

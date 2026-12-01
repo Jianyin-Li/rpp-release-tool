@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(rpp-release-tool VERSION 0.2.0 LANGUAGES CXX)
+project(rpp-release-tool VERSION 0.2.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,7 @@ add_library(rpp_core STATIC
   src/i18n.cpp
   src/config.cpp
   src/reprepro_conf.cpp
+  src/overrides.cpp
   src/scan.cpp
   src/stage.cpp
   src/version.cpp

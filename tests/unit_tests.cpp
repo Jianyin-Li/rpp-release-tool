@@ -446,6 +446,36 @@ static void test_checks() {
     return i.code == "dsc.no_priority" && i.sev == rpp::Severity::Warn;
   }));
 
+  // A .deb without Priority is fine when the repository's conf/overrides
+  // supplies it: reprepro reads that file before it skips the package.
+  art.debs[0].priority.clear();
+  issues = rpp::run_checks(ci);
+  CHECK(std::any_of(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+    return i.code == "deb.no_priority" && i.sev == rpp::Severity::Block;
+  }));
+  rpp::Overrides ov;
+  ov["libccid"].priority = "optional";
+  ov["libccid"].section = "libs";
+  ci.overrides = &ov;
+  issues = rpp::run_checks(ci);
+  CHECK(std::none_of(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+    return i.code == "deb.no_priority";
+  }));
+  CHECK(std::any_of(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+    return i.code == "deb.priority_override" && i.sev == rpp::Severity::Ok &&
+           i.msg.find("optional") != std::string::npos;
+  }));
+  // An override for another package does not help.
+  rpp::Overrides other;
+  other["zlib"].priority = "optional";
+  ci.overrides = &other;
+  issues = rpp::run_checks(ci);
+  CHECK(std::any_of(issues.begin(), issues.end(), [](const rpp::Issue& i) {
+    return i.code == "deb.no_priority";
+  }));
+  ci.overrides = nullptr;
+  art.debs[0].priority = "optional";
+
   // Missing per-architecture .buildinfo is a warning, never a block.
   pol.buildinfo = "warn";
   issues = rpp::run_checks(ci);
@@ -513,6 +543,35 @@ static void test_checks() {
     return i.code == "file.unlisted" && i.msg.find("_linux_amd64") != std::string::npos;
   }));
 
+  fs::remove_all(dir);
+}
+
+static void test_overrides() {
+  fs::path dir = make_tmp();
+  CHECK(rpp::load_overrides(dir).empty());
+
+  fs::create_directories(dir / "conf");
+  write_file(dir / "conf/overrides",
+             "# priority and section may be filled in here\n"
+             "libccid optional libs\n"
+             "zlib important\n"
+             "\n"
+             "malformed\n");
+  std::string error;
+  const rpp::Overrides ov = rpp::load_overrides(dir, &error);
+  CHECK(ov.size() == 2);
+  CHECK(ov.count("libccid") == 1 && ov.at("libccid").priority == "optional");
+  CHECK(ov.at("libccid").section == "libs");
+  CHECK(ov.count("zlib") == 1 && ov.at("zlib").section.empty());
+  CHECK(!error.empty());
+  CHECK(error.find("malformed") != std::string::npos);
+
+  // A clean file reports no error.
+  write_file(dir / "conf/overrides", "libccid optional libs\n");
+  error.clear();
+  const rpp::Overrides strict = rpp::load_overrides(dir, &error);
+  CHECK(strict.size() == 1);
+  CHECK(error.empty());
   fs::remove_all(dir);
 }
 
@@ -723,6 +782,7 @@ int main() {
   test_diff();
   test_folding();
   test_checks();
+  test_overrides();
   test_state_roundtrip();
   test_package_sets();
   test_nested_scan();

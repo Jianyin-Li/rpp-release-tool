@@ -9,6 +9,7 @@
 #include "diff.hpp"
 #include "exec.hpp"
 #include "i18n.hpp"
+#include "overrides.hpp"
 #include "publish.hpp"
 #include "repo_state.hpp"
 #include "reprepro_conf.hpp"
@@ -159,9 +160,16 @@ int run_batch(const Cli& cli, const ConfigLoad& load) {
     r.component = (dist && !dist->components.empty()) ? dist->components.front() : "main";
   }
 
+  // conf/overrides can fill in Priority/Section, so a package that omits them
+  // is only a problem when the repository does not override it.
+  std::string override_error;
+  Overrides overrides = load_overrides(effective_base(r, conf), &override_error);
+  if (!override_error.empty()) std::cerr << override_error << "\n";
+
   CheckInput ci;
   ci.art = &art;
   ci.policy = &cfg.policy;
+  ci.overrides = &overrides;
   ci.target_archs = target_archs_for(r, dist);
   auto issues = run_checks(ci);
 

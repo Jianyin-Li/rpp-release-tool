@@ -4,12 +4,16 @@
 #include <vector>
 
 #include "model.hpp"
+#include "overrides.hpp"
 
 namespace rpp {
 
 struct CheckInput {
   const Artifacts* art = nullptr;
   const Policy* policy = nullptr;
+  // <repo>/conf/overrides, when the repository has one: it can supply the
+  // Priority/Section that a .deb leaves out, so such a package is not blocked.
+  const Overrides* overrides = nullptr;
   std::vector<std::string> target_archs;  // binary architectures, may contain "source"
 };
 

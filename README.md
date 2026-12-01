@@ -1,6 +1,6 @@
 # rpp-release-tool
 
-版本：**0.2.0**
+版本：**0.2.1**
 
 reprepro 的**发布前置闸门**：扫描产物目录（默认向下 3 级，可识别按扩展名分目录的发布包；扫描结果按 `Source`/`Version` 自动归类成多个包） → 校验 `.deb` / `.dsc` → 预检目标仓库 → 预览变更树 → 确认 → 真正执行 reprepro → 发布后核对。
 
@@ -18,6 +18,8 @@ TUI 基于 FTXUI，配置用 TOML（默认 `~/.config/rpp-release-tool/config.to
 | `.dsc` 的 `Files:` / `Checksums-Sha256:` 中每个文件存在，size / md5 / sha256 对得上 | 阻塞 |
 | `.dsc` 的 `Priority:` 可省略（原生源码包常见，reprepro 可正常处理） | 提示 |
 | `.deb` 的 control 也必须有 `Priority:`（实测 reprepro 会 `No priority given, skipping`） | 阻塞 |
+| 例外：该包在仓库 `conf/overrides` 里有 Priority 覆盖，reprepro 会自己补上 | 放行（注明来源） |
+| `conf/overrides` 的格式是 `<包名> <优先级> [区块]`，写坏的行只警告、不阻塞 | 提示 |
 | 一个目录里有多个源码包：逐个按 `Source`/`Version` 归类，各自与自己的 `.deb` 配对校验 | 允许 |
 | 同一 `Source` + `Version` 出现两份 `.dsc`（reprepro 只能收一份） | 阻塞 |
 | `.dsc` 的 `Version` 与所有 `.deb` 的 `Version` 一致；`Source` 名一致；`Binary:` 列表覆盖所有 deb | 阻塞 |
@@ -70,12 +72,12 @@ bash scripts/make-repo-tar.sh build-out dist
 
 输出：
 
-- `rpp-release-tool_0.2.0_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
-- `rpp-release-tool-0.2.0-linux-<arch>`：原始二进制（dh_strip 已 strip）。
-- `rpp-release-tool_0.2.0_all.tar.gz`：**推荐下载**，包含下面 repo tar 的全部内容 + `SHA256SUMS`，一个包同时用于安装和 reprepro 导入。
-- `rpp-release-tool-0.2.0-repo.tar`：**不压缩**，包含：
+- `rpp-release-tool_0.2.1_<arch>.deb`：安装到 `/usr/bin/rpp-release-tool`，文档在 `/usr/share/doc/rpp-release-tool/`。
+- `rpp-release-tool-0.2.1-linux-<arch>`：原始二进制（dh_strip 已 strip）。
+- `rpp-release-tool_0.2.1_all.tar.gz`：**推荐下载**，包含下面 repo tar 的全部内容 + `SHA256SUMS`，一个包同时用于安装和 reprepro 导入。
+- `rpp-release-tool-0.2.1-repo.tar`：**不压缩**，包含：
   - 全部架构的 `.deb`
-  - `rpp-release-tool_0.2.0.dsc` + 源码 `rpp-release-tool_0.2.0.tar.xz`
+  - `rpp-release-tool_0.2.1.dsc` + 源码 `rpp-release-tool_0.2.1.tar.xz`
   - 每个架构的 `.buildinfo`
   
   解包后直接指向该目录，本工具会看到完整源码 + 两个二进制 + buildinfo，不再有 “only .deb / missing .buildinfo” 警告。
@@ -88,7 +90,7 @@ CI（`.github/workflows/ci.yml`）用 matrix 在 Debian trixie 里构建两种�
 | amd64 | `linux/amd64` |
 | arm64 | `linux/arm64`（QEMU） |
 
-每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成 `rpp-release-tool-0.2.0-repo.tar`、`rpp-release-tool_0.2.0_all.tar.gz` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、repo tar、all tar、校验和文件。
+每个架构用 `dpkg-buildpackage -b` 产出 `.deb` + `.buildinfo` + 原始二进制；amd64 额外用 `dpkg-buildpackage -S` 产出源码包。最后的 `assemble` job 汇总成 `rpp-release-tool-0.2.1-repo.tar`、`rpp-release-tool_0.2.1_all.tar.gz` 和校验和。推送 `v*` 标签时自动创建 GitHub Release，附件为：两个 `.deb`、两个原始二进制、repo tar、all tar、校验和文件。
 
 ---
 
@@ -456,7 +458,7 @@ docker exec rpp-trixie /work/build/rpp-release-tool --no-tui --ack --config /rea
 - 只支持本机路径（不做远程/ssh 传输）
 - 覆盖（`*`）默认关闭，需要 `[policy].allow_replace = true`；非交互下还要 `--replace`
 - `.asc` 签名不强制；`.buildinfo` 缺失默认只提示（CPack 可能只有 `_source.buildinfo`）
-- 不解析 `conf/overrides` 的 Priority/Section 覆盖（依赖 control 字段）
+- `conf/overrides` 只用来补 Priority；Section 仍以 control 为准，也不会替你生成这个文件
 - 未实现 `incoming/` + `processincoming` 路径（配置里保留了 `incoming` 字段）
 
 ---
