@@ -13,6 +13,8 @@
 #include <ftxui/component/event.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <ftxui/screen/string.hpp>
+#include <ftxui/screen/terminal.hpp>
 
 #include "checks.hpp"
 #include "config.hpp"
@@ -713,7 +715,8 @@ void stage_selection(App& a) {
   if (!a.stage_dir.empty()) a.stale_stages.push_back(a.stage_dir);
   a.stage_dir = st.dir;
   a.art = st.art;
-  a.toast = trf("sources.staged_n", selected);
+  // No toast: the preview page that opens next already shows exactly what was
+  // staged, and a leftover line there reads as a status, not as a result.
   evaluate_art(a);
   a.screen = Screen::Report;
 }
@@ -1213,7 +1216,8 @@ std::string footer_hint(App& a) {
   std::vector<std::string> parts;
   switch (a.screen) {
     case Screen::Home:
-      parts = {tr("hint.enter_open"), tr("hint.quit"), tr("hint.help")};
+      parts = {tr("hint.move"), tr("hint.enter_open"), tr("hint.quit"),
+               tr("hint.help")};
       break;
     case Screen::Config:
       parts = {tr("hint.save"), tr("hint.tab"), tr("hint.help")};
@@ -1225,22 +1229,18 @@ std::string footer_hint(App& a) {
       parts = {tr("hint.enter_select"), tr("hint.details"), tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Sources:
-      parts = {tr("hint.space_mark"), tr("hint.g_preview"), tr("hint.esc"), tr("hint.help")};
+      parts = {tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Browse:
       parts = {tr("hint.enter_open"), tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Maint:
-      parts = {tr("hint.mark"), tr("hint.g_run"), tr("hint.esc"), tr("hint.help")};
+      parts = {tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Report:
-      if (a.confirm_step == 2) {
-        parts = {tr("hint.type_codename"), tr("hint.esc"), tr("hint.help")};
-      } else if (a.confirm_step == 1 || a.confirm_step == 3) {
-        parts = {tr("hint.enter_run"), tr("hint.esc"), tr("hint.help")};
-      } else {
-        parts = {tr("hint.enter_next"), tr("hint.esc"), tr("hint.help")};
-      }
+      // The status block carries the confirmation prompt, so the footer only
+      // repeats what is true on every step of this screen.
+      parts = {tr("hint.esc"), tr("hint.help")};
       break;
     case Screen::Verify:
       parts = {tr("hint.enter_done"), tr("hint.scroll_log"), tr("hint.esc"),
@@ -1268,10 +1268,22 @@ std::string footer_hint(App& a) {
 // confirmation prompt, warnings, errors, toasts) belongs in the status block:
 // appended to the body it scrolls out of view behind a long change tree, which
 // is exactly when the user most needs to see it.
-Element frame(App& a, Element head, Elements body, Elements status = {}) {
+Element frame(App& a, Element head, Elements notes, Elements body,
+               Elements status = {}) {
   Elements rows;
   rows.push_back(std::move(head));
-  rows.push_back(vbox(std::move(body)) | border | yframe | flex);
+  if (notes.empty()) {
+    rows.push_back(vbox(std::move(body)) | border | yframe | flex);
+  } else {
+    // Title, target and key hints stay pinned above the scroll window: with a
+    // long package list the body scrolls, but "which repository am I looking
+    // at" and "what does this key do" must not scroll away with it.
+    Elements pinned = std::move(notes);
+    pinned.push_back(separator());
+    rows.push_back(vbox({vbox(std::move(pinned)),
+                         vbox(std::move(body)) | yframe | flex}) |
+                  border | flex);
+  }
   if (!status.empty()) {
     rows.push_back(separator());
     rows.push_back(vbox(std::move(status)));
@@ -1363,15 +1375,15 @@ Element render_form(App& a) {
 }
 
 Element render_home(App& a) {
-  Elements lines;
-  lines.push_back(text(tr("home.title")) | bold | color(Color::Cyan));
-  lines.push_back(hbox({text(tr("home.config") + ": ") | dim,
+  Elements notes;
+  notes.push_back(text(tr("home.title")) | bold | color(Color::Cyan));
+  notes.push_back(hbox({text(tr("home.config") + ": ") | dim,
                         text(a.cfg_path.string()) | color(Color::Cyan)}));
-  lines.push_back(hbox({text(tr("home.artifacts") + ": ") | dim,
+  notes.push_back(hbox({text(tr("home.artifacts") + ": ") | dim,
                         text(a.cfg.artifacts.string()) | color(Color::Cyan)}));
-  if (a.cfg.repos.empty()) lines.push_back(text(tr("home.no_config")) | color(Color::Yellow));
-  lines.push_back(separator());
+  if (a.cfg.repos.empty()) notes.push_back(text(tr("home.no_config")) | color(Color::Yellow));
 
+  Elements lines;
   std::string titles[3] = {tr("home.upload"), tr("home.manage"), tr("home.settings")};
   std::string descs[3] = {tr("home.upload.desc"), tr("home.manage.desc"),
                           tr("home.settings.desc")};
@@ -1382,22 +1394,21 @@ Element render_home(App& a) {
     lines.push_back(hbox({text(i == a.home_sel ? "▸" : " "), title}));
     lines.push_back(text("    " + descs[i]) | dim);
   }
-  lines.push_back(separator());
-  lines.push_back(text(tr("home.hint")) | dim);
-
   Elements status;
   if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
-  return frame(a, header(a), std::move(lines), std::move(status));
+  return frame(a, header(a), std::move(notes), std::move(lines),
+               std::move(status));
 }
 
 Element render_repos(App& a) {
-  Elements lines;
-  lines.push_back(text(tr("repo.title")) | bold);
-  lines.push_back(text(a.repos_purpose == ReposPurpose::Maintain ? tr("repo.purpose.maint")
+  Elements notes;
+  notes.push_back(text(tr("repo.title")) | bold);
+  notes.push_back(text(a.repos_purpose == ReposPurpose::Maintain ? tr("repo.purpose.maint")
                                                                  : tr("repo.purpose.upload")) |
                   color(Color::Yellow));
-  lines.push_back(text(tr("repo.hint")) | dim);
-  lines.push_back(separator());
+  notes.push_back(text(tr("repo.hint")) | dim);
+
+  Elements lines;
 
   int start = std::max(0, a.repo_sel - kListWindow + 3);
   start = std::min(start, std::max(0, static_cast<int>(a.repo_rows.size()) - kListWindow));
@@ -1423,7 +1434,8 @@ Element render_repos(App& a) {
 
   Elements status;
   if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
-  return frame(a, header(a), std::move(lines), std::move(status));
+  return frame(a, header(a), std::move(notes), std::move(lines),
+               std::move(status));
 }
 
 std::string src_group_name(int g) {
@@ -1468,9 +1480,9 @@ int src_group_members(const App& a, int g) {
 }
 
 Element render_sources(App& a) {
-  Elements lines;
-  lines.push_back(text(tr("sources.title")) | bold);
-  lines.push_back(hbox({text(tr("sources.dir") + ": ") | dim,
+  Elements notes;
+  notes.push_back(text(tr("sources.title")) | bold);
+  notes.push_back(hbox({text(tr("sources.dir") + ": ") | dim,
                         text(a.source_dir.string()) | color(Color::Cyan)}));
   // The same key means "preview" on a set and "expand/collapse" on its
   // group header, so the hint follows the cursor instead of always promising
@@ -1479,8 +1491,9 @@ Element render_sources(App& a) {
                         a.src_sel < static_cast<int>(a.src_rows.size()) &&
                         a.src_rows[static_cast<std::size_t>(a.src_sel)].type ==
                             SrcRow::Type::Group;
-  lines.push_back(text(tr(on_group ? "sources.hint_group" : "sources.hint")) | dim);
-  lines.push_back(separator());
+  notes.push_back(text(tr(on_group ? "sources.hint_group" : "sources.hint")) | dim);
+
+  Elements lines;
 
   int total = static_cast<int>(a.src_rows.size());
   int start = std::max(0, a.src_sel - kListWindow + 3);
@@ -1524,7 +1537,8 @@ Element render_sources(App& a) {
                                   a.source_art.debs.size())) | dim}));
   if (!a.source_note.empty()) status.push_back(text(a.source_note) | color(Color::Yellow));
   if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Green));
-  return frame(a, header(a), std::move(lines), std::move(status));
+  return frame(a, header(a), std::move(notes), std::move(lines),
+               std::move(status));
 }
 
 std::string maint_group_name(int g) {
@@ -1532,18 +1546,19 @@ std::string maint_group_name(int g) {
 }
 
 Element render_maint(App& a) {
-  Elements lines;
-  lines.push_back(text(tr("maint.title")) | bold | color(Color::Cyan));
-  lines.push_back(hbox({text(tr("maint.target") + ": ") | dim,
+  Elements notes;
+  notes.push_back(text(tr("maint.title")) | bold | color(Color::Cyan));
+  notes.push_back(hbox({text(tr("maint.target") + ": ") | dim,
                         text(current_repo(a).name + "/" + a.codename + "/" + a.component) |
                             color(Color::Yellow)}));
-  lines.push_back(text(tr("maint.hint")) | dim);
+  notes.push_back(text(tr("maint.hint")) | dim);
   bool has_source = std::any_of(a.maint_items.begin(), a.maint_items.end(),
                                 [](const MaintItem& it) {
                                   return it.kind == MaintItem::Kind::Source;
                                 });
-  if (has_source) lines.push_back(text(tr("maint.source_note")) | color(Color::Yellow));
-  lines.push_back(separator());
+  if (has_source) notes.push_back(text(tr("maint.source_note")) | color(Color::Yellow));
+
+  Elements lines;
 
   int total = static_cast<int>(a.maint_rows.size());
   int start = std::max(0, a.maint_sel - kListWindow + 3);
@@ -1587,19 +1602,21 @@ Element render_maint(App& a) {
                             static_cast<int>(a.maint_items.size()))));
   if (!a.maint_note.empty()) status.push_back(text(a.maint_note) | color(Color::Yellow));
   if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
-  return frame(a, header(a), std::move(lines), std::move(status));
+  return frame(a, header(a), std::move(notes), std::move(lines),
+               std::move(status));
 }
 
 Element render_browse(App& a) {
-  Elements lines;
-  lines.push_back(text(tr("browse.title")) | bold);
-  lines.push_back(hbox({text(tr("browse.dir") + ": ") | dim,
+  Elements notes;
+  notes.push_back(text(tr("browse.title")) | bold);
+  notes.push_back(hbox({text(tr("browse.dir") + ": ") | dim,
                         text(a.browse_dir.string()) | color(Color::Cyan)}));
   if (!a.browse_filter.empty()) {
-    lines.push_back(hbox({text(trf("browse.filter", a.browse_filter)) | color(Color::Yellow) | bold,
+    notes.push_back(hbox({text(trf("browse.filter", a.browse_filter)) | color(Color::Yellow) | bold,
                           text("   " + tr("browse.filter_hint")) | dim}));
   }
-  lines.push_back(separator());
+
+  Elements lines;
 
   int total = static_cast<int>(a.browse_dirs.size()) + 1;
   int start = std::max(0, a.browse_sel - kListWindow + 3);
@@ -1634,19 +1651,18 @@ Element render_browse(App& a) {
   if (a.browse_dirs.empty()) {
     lines.push_back(text(tr("browse.empty")) | dim);
   }
+  // The keys live in the footer; only the last browse result belongs here.
   Elements status;
   if (!a.browse_note.empty()) status.push_back(text(a.browse_note) | color(Color::Yellow));
-  status.push_back(text(std::string("[enter] ") + tr("help.open") + "   [←] " + tr("help.parent") +
-                        "   [a-z] " + tr("help.typing") + "   [esc] " + tr("help.back")) |
-                    dim);
-  return frame(a, header(a), std::move(lines), std::move(status));
+  return frame(a, header(a), std::move(notes), std::move(lines),
+               std::move(status));
 }
 
 Element render_diff_row(const DiffRow& row, bool selected);
 
 Element render_report(App& a) {
-  Elements lines;
-  lines.push_back(hbox({text(trf("diff.target", current_repo(a).name, a.codename, a.component)) | bold,
+  Elements notes;
+  notes.push_back(hbox({text(trf("diff.target", current_repo(a).name, a.codename, a.component)) | bold,
                         filler(),
                         text(trf("scan.files", a.art.debs.size(), a.art.dscs.size())) | dim}));
 
@@ -1661,8 +1677,10 @@ Element render_report(App& a) {
   } else {
     verdict = text(tr("preview.all_ok")) | color(Color::Green) | bold;
   }
-  lines.push_back(hbox({verdict, filler(),
+  notes.push_back(hbox({verdict, filler(),
                         text(trf("preview.checks", oks, warns, blocks)) | dim}));
+
+  Elements lines;
 
   // Only problems are listed by default; 'i' shows the passing checks too.
   // The window follows issue_scroll (PgUp/PgDn) so long check lists stay
@@ -1722,7 +1740,8 @@ Element render_report(App& a) {
   }
   if (!a.confirm_error.empty()) status.push_back(text(a.confirm_error) | color(Color::Red));
   if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
-  return frame(a, header(a), std::move(lines), std::move(status));
+  return frame(a, header(a), std::move(notes), std::move(lines),
+               std::move(status));
 }
 
 Element render_diff_row(const DiffRow& row, bool selected) {
@@ -1763,10 +1782,43 @@ Element render_diff_row(const DiffRow& row, bool selected) {
   return line;
 }
 
+// Wrap one log line to the terminal width.  reprepro echoes the full command
+// line, which is far wider than an 80-column terminal: without wrapping, the
+// interesting part (the package path and the result) is cut off the right edge
+// and there is no horizontal scroll to reach it.
+std::vector<std::string> wrap_log_line(const std::string& line, int width) {
+  std::vector<std::string> out;
+  const int limit = std::max(16, width);
+  if (ftxui::string_width(line) <= limit) {
+    out.push_back(line);
+    return out;
+  }
+  std::string current;
+  for (std::size_t i = 0; i < line.size();) {
+    std::size_t len = 1;
+    const unsigned char c = static_cast<unsigned char>(line[i]);
+    if ((c & 0xE0) == 0xC0) len = 2;
+    else if ((c & 0xF0) == 0xE0) len = 3;
+    else if ((c & 0xF8) == 0xF0) len = 4;
+    len = std::min(len, line.size() - i);
+    const std::string cp = line.substr(i, len);
+    if (!current.empty() && ftxui::string_width(current + cp) > limit) {
+      out.push_back(current);
+      current = "  " + cp;  // keep continuation lines aligned and marked
+    } else {
+      current += cp;
+    }
+    i += len;
+  }
+  if (!current.empty()) out.push_back(current);
+  return out;
+}
+
 Element render_verify(App& a) {
+  Elements notes;
+  notes.push_back(text(tr("verify.title")) | bold);
+
   Elements lines;
-  lines.push_back(text(tr("verify.title")) | bold);
-  lines.push_back(separator());
   for (const auto& is : a.verify_issues) {
     lines.push_back(hbox({text(human_issue_mark(is.sev) + " ") | color(sev_color(is.sev)),
                           text(is.msg) | color(is.sev == Severity::Block ? Color::Red : Color::White)}));
@@ -1785,7 +1837,12 @@ Element render_verify(App& a) {
     std::istringstream is(a.exec_log);
     std::string line;
     std::vector<std::string> all;
-    while (std::getline(is, line)) all.push_back(line);
+    const int wrap_width = ftxui::Terminal::Size().dimx - 4;
+    while (std::getline(is, line)) {
+      for (std::string& part : wrap_log_line(line, wrap_width)) {
+        all.push_back(std::move(part));
+      }
+    }
     const int total = static_cast<int>(all.size());
     constexpr int kLogWindow = 12;
     const int max_start = std::max(0, total - kLogWindow);
@@ -1801,7 +1858,7 @@ Element render_verify(App& a) {
                       color(Color::Yellow) | dim);
     }
   }
-  return frame(a, header(a), std::move(lines));
+  return frame(a, header(a), std::move(notes), std::move(lines));
 }
 
 struct HelpItem {
@@ -2933,7 +2990,10 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
         std::istringstream is(a.exec_log);
         std::string line;
         int total = 0;
-        while (std::getline(is, line)) ++total;
+        const int wrap_width = ftxui::Terminal::Size().dimx - 4;
+        while (std::getline(is, line)) {
+          total += static_cast<int>(wrap_log_line(line, wrap_width).size());
+        }
         const int step = (e == Event::PageUp || e == Event::PageDown) ? 10 : 1;
         const int dir = (e == Event::ArrowUp || e == Event::PageUp) ? -1 : 1;
         const int max_start = std::max(0, total - 12);
