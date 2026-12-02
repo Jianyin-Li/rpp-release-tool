@@ -515,6 +515,20 @@ void rebuild_src_rows(App& a) {
   a.src_sel = std::min(a.src_sel, std::max(0, static_cast<int>(a.src_rows.size()) - 1));
 }
 
+// Land on the first pre-marked set instead of its group header: the footer
+// promises that Enter previews, so the screen should open one Enter away from
+// it. Collapsing a group stays an explicit move up to the header.
+void focus_first_selected_set(App& a) {
+  for (std::size_t i = 0; i < a.src_rows.size(); ++i) {
+    const SrcRow& r = a.src_rows[i];
+    if (r.type != SrcRow::Type::Set) continue;
+    if (r.set < 0 || r.set >= static_cast<int>(a.set_selected.size())) continue;
+    if (!a.set_selected[static_cast<std::size_t>(r.set)]) continue;
+    a.src_sel = static_cast<int>(i);
+    return;
+  }
+}
+
 int current_set(App& a) {
   if (a.src_sel < 0 || a.src_sel >= static_cast<int>(a.src_rows.size())) return -1;
   const SrcRow& r = a.src_rows[static_cast<std::size_t>(a.src_sel)];
@@ -562,6 +576,7 @@ void reload_sources(App& a) {
     }
   }
   rebuild_src_rows(a);
+  focus_first_selected_set(a);
   if (!a.source_art.changes.empty()) a.source_note = tr("sources.changes_note");
   if (a.package_sets.empty()) a.source_note = tr("sources.empty");
 }
@@ -594,7 +609,6 @@ void open_sources(App& a) {
                          : a.screen;
   reload_sources(a);
   a.screen = Screen::Sources;
-  a.src_sel = 0;
   a.toast.clear();
 }
 
@@ -698,7 +712,7 @@ void stage_selection(App& a) {
   if (!a.stage_dir.empty()) a.stale_stages.push_back(a.stage_dir);
   a.stage_dir = st.dir;
   a.art = st.art;
-  a.toast = trf("sources.staged_n", selected, st.dir.string());
+  a.toast = trf("sources.staged_n", selected);
   evaluate_art(a);
   a.screen = Screen::Report;
 }
@@ -1247,6 +1261,23 @@ std::string footer_hint(App& a) {
   return out;
 }
 
+// Every screen is laid out the same way: header, scrollable body, an optional
+// fixed status block, footer hints. Anything the user has to act on (the
+// confirmation prompt, warnings, errors, toasts) belongs in the status block:
+// appended to the body it scrolls out of view behind a long change tree, which
+// is exactly when the user most needs to see it.
+Element frame(App& a, Element head, Elements body, Elements status = {}) {
+  Elements rows;
+  rows.push_back(std::move(head));
+  rows.push_back(vbox(std::move(body)) | border | yframe | flex);
+  if (!status.empty()) {
+    rows.push_back(separator());
+    rows.push_back(vbox(std::move(status)));
+  }
+  rows.push_back(footer(footer_hint(a)));
+  return vbox(std::move(rows));
+}
+
 Element field_element(const Field& f, bool focused) {
   Element label = text(tr(f.label_key) + ": ") | size(WIDTH, EQUAL, 40);
   Element value;
@@ -1351,9 +1382,10 @@ Element render_home(App& a) {
   }
   lines.push_back(separator());
   lines.push_back(text(tr("home.hint")) | dim);
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
 
-  return vbox({header(a), vbox(std::move(lines)) | border | flex, footer(footer_hint(a))});
+  Elements status;
+  if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
+  return frame(a, header(a), std::move(lines), std::move(status));
 }
 
 Element render_repos(App& a) {
@@ -1387,10 +1419,9 @@ Element render_repos(App& a) {
   }
   if (a.repo_rows.empty()) lines.push_back(text(tr("repo.empty")) | color(Color::Yellow));
 
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
-
-  std::string hints = footer_hint(a);
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex, footer(hints)});
+  Elements status;
+  if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
+  return frame(a, header(a), std::move(lines), std::move(status));
 }
 
 std::string src_group_name(int g) {
@@ -1439,7 +1470,14 @@ Element render_sources(App& a) {
   lines.push_back(text(tr("sources.title")) | bold);
   lines.push_back(hbox({text(tr("sources.dir") + ": ") | dim,
                         text(a.source_dir.string()) | color(Color::Cyan)}));
-  lines.push_back(text(tr("sources.hint")) | dim);
+  // The same key means "preview" on a set and "expand/collapse" on its
+  // group header, so the hint follows the cursor instead of always promising
+  // a preview.
+  const bool on_group = a.src_sel >= 0 &&
+                        a.src_sel < static_cast<int>(a.src_rows.size()) &&
+                        a.src_rows[static_cast<std::size_t>(a.src_sel)].type ==
+                            SrcRow::Type::Group;
+  lines.push_back(text(tr(on_group ? "sources.hint_group" : "sources.hint")) | dim);
   lines.push_back(separator());
 
   int total = static_cast<int>(a.src_rows.size());
@@ -1476,17 +1514,15 @@ Element render_sources(App& a) {
 
   int selected = static_cast<int>(
       std::count(a.set_selected.begin(), a.set_selected.end(), true));
-  lines.push_back(separator());
-  lines.push_back(hbox({text(trf("sources.count", selected,
-                                 static_cast<int>(a.package_sets.size()))),
-                        filler(),
-                        text(trf("sources.files", a.source_art.dscs.size(),
-                                 a.source_art.debs.size())) | dim}));
-  if (!a.source_note.empty()) lines.push_back(text(a.source_note) | color(Color::Yellow));
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Green));
-
-  std::string hints = footer_hint(a);
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex, footer(hints)});
+  Elements status;
+  status.push_back(hbox({text(trf("sources.count", selected,
+                                  static_cast<int>(a.package_sets.size()))),
+                         filler(),
+                         text(trf("sources.files", a.source_art.dscs.size(),
+                                  a.source_art.debs.size())) | dim}));
+  if (!a.source_note.empty()) status.push_back(text(a.source_note) | color(Color::Yellow));
+  if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Green));
+  return frame(a, header(a), std::move(lines), std::move(status));
 }
 
 std::string maint_group_name(int g) {
@@ -1544,14 +1580,12 @@ Element render_maint(App& a) {
 
   int selected = 0;
   for (const auto& it : a.maint_items) selected += it.selected ? 1 : 0;
-  lines.push_back(separator());
-  lines.push_back(text(trf("maint.count", selected,
-                           static_cast<int>(a.maint_items.size()))));
-  if (!a.maint_note.empty()) lines.push_back(text(a.maint_note) | color(Color::Yellow));
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
-
-  std::string hints = footer_hint(a);
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex, footer(hints)});
+  Elements status;
+  status.push_back(text(trf("maint.count", selected,
+                            static_cast<int>(a.maint_items.size()))));
+  if (!a.maint_note.empty()) status.push_back(text(a.maint_note) | color(Color::Yellow));
+  if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
+  return frame(a, header(a), std::move(lines), std::move(status));
 }
 
 Element render_browse(App& a) {
@@ -1598,14 +1632,12 @@ Element render_browse(App& a) {
   if (a.browse_dirs.empty()) {
     lines.push_back(text(tr("browse.empty")) | dim);
   }
-  lines.push_back(separator());
-  if (!a.browse_note.empty()) lines.push_back(text(a.browse_note) | color(Color::Yellow));
-  lines.push_back(text(std::string("[enter] ") + tr("help.open") + "   [←] " + tr("help.parent") +
-                       "   [a-z] " + tr("help.typing") + "   [esc] " + tr("help.back")) |
-                   dim);
-
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex,
-               footer(footer_hint(a))});
+  Elements status;
+  if (!a.browse_note.empty()) status.push_back(text(a.browse_note) | color(Color::Yellow));
+  status.push_back(text(std::string("[enter] ") + tr("help.open") + "   [←] " + tr("help.parent") +
+                        "   [a-z] " + tr("help.typing") + "   [esc] " + tr("help.back")) |
+                    dim);
+  return frame(a, header(a), std::move(lines), std::move(status));
 }
 
 Element render_diff_row(const DiffRow& row, bool selected);
@@ -1668,30 +1700,27 @@ Element render_report(App& a) {
       lines.push_back(render_diff_row(a.rows[static_cast<std::size_t>(i)], i == a.row_sel));
     }
   }
-  lines.push_back(separator());
-
+  Elements status;
   if (a.confirm_step == 1) {
     for (const auto& w : a.confirm_warnings) {
-      lines.push_back(text("! " + w) | color(Color::Yellow));
+      status.push_back(text("! " + w) | color(Color::Yellow));
     }
-    lines.push_back(text(tr("confirm.ack_hint")) | bold);
+    status.push_back(text(tr("confirm.ack_hint")) | bold);
   } else if (a.confirm_step == 2) {
-    lines.push_back(text(trf("confirm.replace", a.diff.modified)) | color(Color::Yellow));
-    lines.push_back(text(trf("confirm.type_codename", a.codename)) | color(Color::Yellow));
-    lines.push_back(hbox({text("> "), text(a.typed) | bold | inverted}));
+    status.push_back(text(trf("confirm.replace", a.diff.modified)) | color(Color::Yellow));
+    status.push_back(text(trf("confirm.type_codename", a.codename)) | color(Color::Yellow));
+    status.push_back(hbox({text("> "), text(a.typed) | bold | inverted}));
   } else if (a.confirm_step == 3) {
     for (const auto& w : a.confirm_warnings) {
-      lines.push_back(text("! " + w) | color(Color::Yellow));
+      status.push_back(text("! " + w) | color(Color::Yellow));
     }
-    lines.push_back(text(trf("confirm.ready", a.cmds.size())) | bold);
+    status.push_back(text(trf("confirm.ready", a.cmds.size())) | bold);
   } else {
-    lines.push_back(text(tr("diff.legend")) | dim);
+    status.push_back(text(tr("diff.legend")) | dim);
   }
-  if (!a.confirm_error.empty()) lines.push_back(text(a.confirm_error) | color(Color::Red));
-  if (!a.toast.empty()) lines.push_back(text(a.toast) | color(Color::Yellow));
-
-  std::string hints = footer_hint(a);
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex, footer(hints)});
+  if (!a.confirm_error.empty()) status.push_back(text(a.confirm_error) | color(Color::Red));
+  if (!a.toast.empty()) status.push_back(text(a.toast) | color(Color::Yellow));
+  return frame(a, header(a), std::move(lines), std::move(status));
 }
 
 Element render_diff_row(const DiffRow& row, bool selected) {
@@ -1762,9 +1791,7 @@ Element render_verify(App& a) {
     }
     (void)n;
   }
-
-  std::string hints = footer_hint(a);
-  return vbox({header(a), vbox(std::move(lines)) | border | yframe | flex, footer(hints)});
+  return frame(a, header(a), std::move(lines));
 }
 
 struct HelpItem {
@@ -2340,6 +2367,11 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
   if (a.maint_confirm) return handle_maint_confirm(a, e, scr);
   if (a.help_open) return handle_help(a, e);
   if (a.detail_open) return handle_detail(a, e);
+
+  // A toast reports what the previous key did; keeping it on screen follows
+  // the user into unrelated pages ("已暂存…" on the settings page), so it
+  // lives only until the next key.
+  a.toast.clear();
 
   // While the user retypes the codename to confirm a replacing publish, plain
   // letters must reach the text input (codenames like "sid" or "buster" would

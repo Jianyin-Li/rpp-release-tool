@@ -99,7 +99,11 @@ make_repo() {  # <dir> <components> <architectures>
     echo "Suite: trixie"
     echo "Components: $comps"
     echo "Architectures: $archs"
-    [ -n "$SIGN" ] && echo "SignWith: $SIGN"
+    # Keep this an if-block: a bare `[ -n "$SIGN" ] && echo` returns 1 when
+    # no key is given, and `set -e` would then abort the whole fixture run.
+    if [ -n "$SIGN" ]; then
+      echo "SignWith: $SIGN"
+    fi
   } > "$dir/conf/distributions"
 }
 
