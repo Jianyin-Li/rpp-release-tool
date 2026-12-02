@@ -156,6 +156,7 @@ struct App {
   std::vector<Issue> verify_issues;
   bool published = false;
   std::string exec_log;
+  int log_scroll = 0;  // first visible log line on the result page
 
   std::vector<Field> fields;
   int focus = 0;
@@ -1242,7 +1243,8 @@ std::string footer_hint(App& a) {
       }
       break;
     case Screen::Verify:
-      parts = {tr("hint.enter_done"), tr("hint.esc"), tr("hint.help")};
+      parts = {tr("hint.enter_done"), tr("hint.scroll_log"), tr("hint.esc"),
+               tr("hint.help")};
       break;
   }
   std::string out;
@@ -1782,14 +1784,22 @@ Element render_verify(App& a) {
   {
     std::istringstream is(a.exec_log);
     std::string line;
-    int n = 0;
     std::vector<std::string> all;
     while (std::getline(is, line)) all.push_back(line);
-    int start = std::max(0, static_cast<int>(all.size()) - 12);
-    for (int i = start; i < static_cast<int>(all.size()); ++i) {
+    const int total = static_cast<int>(all.size());
+    constexpr int kLogWindow = 12;
+    const int max_start = std::max(0, total - kLogWindow);
+    // The result page has no list to focus, so yframe alone would cut a long
+    // reprepro log with no way to see the beginning: keep an explicit window.
+    a.log_scroll = std::clamp(a.log_scroll, 0, max_start);
+    const int end = std::min(total, a.log_scroll + kLogWindow);
+    for (int i = a.log_scroll; i < end; ++i) {
       lines.push_back(text(all[static_cast<std::size_t>(i)]) | dim);
     }
-    (void)n;
+    if (total > kLogWindow) {
+      lines.push_back(text(trf("verify.log_window", a.log_scroll + 1, end, total)) |
+                      color(Color::Yellow) | dim);
+    }
   }
   return frame(a, header(a), std::move(lines));
 }
@@ -1884,7 +1894,10 @@ std::pair<std::vector<HelpItem>, std::vector<HelpItem>> help_items(App& a) {
       }
       break;
     case Screen::Verify:
-      page = {{"enter", tr("help.done")}, {"esc", tr("help.back")}, {"r", tr("help.rescan")}};
+      page = {{"↑/↓ PgUp/PgDn", tr("help.scroll_log")},
+              {"enter", tr("help.done")},
+              {"esc", tr("help.back")},
+              {"r", tr("help.rescan")}};
       break;
   }
   return {page, global};
@@ -2915,6 +2928,18 @@ bool handle_event(App& a, const Event& e, ScreenInteractive& scr) {
       return true;
     }
     case Screen::Verify: {
+      if (e == Event::ArrowUp || e == Event::ArrowDown || e == Event::PageUp ||
+          e == Event::PageDown) {
+        std::istringstream is(a.exec_log);
+        std::string line;
+        int total = 0;
+        while (std::getline(is, line)) ++total;
+        const int step = (e == Event::PageUp || e == Event::PageDown) ? 10 : 1;
+        const int dir = (e == Event::ArrowUp || e == Event::PageUp) ? -1 : 1;
+        const int max_start = std::max(0, total - 12);
+        a.log_scroll = std::clamp(a.log_scroll + dir * step, 0, max_start);
+        return true;
+      }
       if (e == Event::Return) {
         // A result screen: Enter means "done" and returns to the home menu.
         a.screen = Screen::Home;
