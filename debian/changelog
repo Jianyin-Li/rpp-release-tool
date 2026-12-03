@@ -1,3 +1,14 @@
+rpp-release-tool (0.2.2) trixie; urgency=medium
+
+  * TUI 统一成「标题栏 / 固定的标题与目标 / 可滚动正文 / 状态区 / 底栏」：
+    长包集列表只滚动正文，仓库目标和本页按键提示不再跟着滚出屏幕。
+  * 底栏只保留通用的 Esc/帮助和待处理数量，去掉与正文重复的按键；主页
+    去掉与底栏重复的按键行，暂存成功不再留下提示，文案里也不带内部快照
+    路径。
+  * 结果页的 reprepro 输出按终端宽度折行，长命令不再被右边界截断。
+
+ -- Jianyin Li <jianyin@sparkorg.dpdns.org>  Thu, 03 Dec 2026 13:00:00 +0800
+
 rpp-release-tool (0.2.1) trixie; urgency=medium
 
   * Read <repo>/conf/overrides before checking: a .deb that leaves out
